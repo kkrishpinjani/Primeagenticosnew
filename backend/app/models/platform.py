@@ -1,0 +1,74 @@
+"""Marketplace, API keys and audit log."""
+
+from datetime import UTC, datetime
+
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.session import Base
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class MarketplaceListing(Base):
+    __tablename__ = "marketplace_listings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    listing_id: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+
+    # agent | tool | workflow | crew
+    kind: Mapped[str] = mapped_column(String(20), default="agent", index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    summary: Mapped[str] = mapped_column(String(400), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+
+    publisher: Mapped[str] = mapped_column(String(160), default="PrimeAgentic")
+    version: Mapped[str] = mapped_column(String(20), default="1.0.0")
+    category: Mapped[str] = mapped_column(String(60), default="General")
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    icon: Mapped[str] = mapped_column(String(40), default="build")
+
+    rating: Mapped[float] = mapped_column(Float, default=4.5)
+    ratings_count: Mapped[int] = mapped_column(Integer, default=0)
+    downloads: Mapped[int] = mapped_column(Integer, default=0)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    # Everything needed to materialise the asset on install.
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    installed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key_id: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(140), nullable=False)
+
+    # Only the hash is stored. The plaintext is shown once, at creation.
+    key_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(16), default="")
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+
+    actor: Mapped[str] = mapped_column(String(160), default="system")
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    target: Mapped[str] = mapped_column(String(200), default="")
+    outcome: Mapped[str] = mapped_column(String(20), default="success")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)

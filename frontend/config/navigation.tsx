@@ -1,0 +1,70 @@
+import type { SvgIconComponent } from '@mui/icons-material';
+import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
+import BuildIcon from '@mui/icons-material/Build';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import HubIcon from '@mui/icons-material/Hub';
+import MemoryIcon from '@mui/icons-material/Memory';
+import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
+import SchemaIcon from '@mui/icons-material/Schema';
+import SettingsIcon from '@mui/icons-material/Settings';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
+import StorefrontIcon from '@mui/icons-material/Storefront';
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: SvgIconComponent;
+  /** Rendered as a small pill on the right of the row. */
+  badge?: number;
+  /** Marks a route that is not yet implemented in the current phase. */
+  soon?: boolean;
+}
+
+export interface NavSection {
+  heading: string;
+  items: NavItem[];
+}
+
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    heading: 'Overview',
+    items: [{ label: 'Dashboard', href: '/', icon: DashboardIcon }],
+  },
+  {
+    heading: 'Build',
+    items: [
+      { label: 'Agents', href: '/agents', icon: SmartToyIcon },
+      { label: 'Dynamic Crew', href: '/crew', icon: HubIcon },
+      { label: 'Workflow Studio', href: '/workflows', icon: AccountTreeIcon },
+      { label: 'Tools', href: '/tools', icon: BuildIcon },
+    ],
+  },
+  {
+    heading: 'Govern',
+    items: [
+      { label: 'Approvals', href: '/approvals', icon: AssignmentTurnedInIcon },
+      { label: 'Monitoring', href: '/monitoring', icon: MonitorHeartIcon },
+    ],
+  },
+  {
+    heading: 'Knowledge',
+    items: [
+      { label: 'Memory', href: '/memory', icon: MemoryIcon },
+      { label: 'GraphRAG', href: '/graphrag', icon: SchemaIcon },
+    ],
+  },
+  {
+    heading: 'Ecosystem',
+    items: [
+      { label: 'Marketplace', href: '/marketplace', icon: StorefrontIcon },
+      { label: 'Administration', href: '/admin', icon: AdminPanelSettingsIcon },
+      { label: 'Settings', href: '/settings', icon: SettingsIcon },
+    ],
+  },
+];
+
+export const SIDEBAR_WIDTH = 264;
+export const SIDEBAR_WIDTH_COLLAPSED = 76;
+export const TOPBAR_HEIGHT = 64;

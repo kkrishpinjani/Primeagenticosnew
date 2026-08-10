@@ -1,0 +1,70 @@
+{
+  "id": "PrimeAgenticOSIn",
+  "name": "PrimeAgenticOS Inbound",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "primeagenticos",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "3f1c9c4e-1a2b-4c3d-8e5f-6a7b8c9d0e1f",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "3f1c9c4e-1a2b-4c3d-8e5f-6a7b8c9d0e1f"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "handledBy",
+              "value": "n8n",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "workflow",
+              "value": "PrimeAgenticOS Inbound",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "status",
+              "value": "received",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "7b2d8e5a-4c6f-4a1b-9d3e-2f5a6b7c8d9e",
+      "name": "Acknowledge",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

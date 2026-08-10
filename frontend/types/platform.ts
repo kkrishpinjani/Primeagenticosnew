@@ -1,0 +1,89 @@
+export type ListingKind = 'agent' | 'tool' | 'workflow' | 'crew';
+
+export interface Listing {
+  listingId: string;
+  kind: ListingKind;
+  name: string;
+  summary: string;
+  description: string;
+  publisher: string;
+  version: string;
+  category: string;
+  tags: string[];
+  icon: string;
+  rating: number;
+  ratingsCount: number;
+  downloads: number;
+  verified: boolean;
+  installed: boolean;
+  createdAt: string;
+}
+
+export interface AdminUser {
+  id: number;
+  email: string;
+  fullName: string;
+  jobTitle: string | null;
+  role: string;
+  isActive: boolean;
+  isSuperuser: boolean;
+  organizationName: string | null;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface RoleRow {
+  id: number;
+  name: string;
+  label: string;
+  description: string | null;
+  userCount: number;
+}
+
+export interface OrgRow {
+  id: number;
+  name: string;
+  slug: string;
+  plan: string;
+  description: string | null;
+  isActive: boolean;
+  userCount: number;
+  createdAt: string;
+}
+
+export interface ApiKeyRow {
+  keyId: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  revoked: boolean;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface AuditRow {
+  eventId: string;
+  actor: string;
+  action: string;
+  target: string;
+  outcome: string;
+  detail: string;
+  meta: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminOverview {
+  users: AdminUser[];
+  roles: RoleRow[];
+  organizations: OrgRow[];
+  apiKeys: ApiKeyRow[];
+  stats: Record<string, number>;
+}
+
+export interface IntegrationStatus {
+  name: string;
+  configured: boolean;
+  reachable?: boolean;
+  baseUrl?: string;
+  detail: string;
+}

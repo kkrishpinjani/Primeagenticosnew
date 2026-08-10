@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+# `.venv*` not `.venv`: the CrewAI sidecar lives in .venv-crewai and is ~14k files.
+.venv*/
+venv/
+*.db
+*.db.backup-*
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+
+# Node
+node_modules/
+.next/
+out/
+npm-debug.log*
+
+# Environment
+.env
+.env.local
+!.env.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
