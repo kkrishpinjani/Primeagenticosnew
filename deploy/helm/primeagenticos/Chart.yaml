@@ -1,0 +1,18 @@
+apiVersion: v2
+name: primeagenticos
+description: PrimeAgenticOS — enterprise agentic AI operations platform
+type: application
+
+# Chart version moves with packaging changes; appVersion tracks the release
+# of the application images themselves.
+version: 0.1.0
+appVersion: "0.1.0"
+
+keywords:
+  - agentic
+  - llm
+  - workflow
+  - rag
+
+maintainers:
+  - name: PrimeAgentic

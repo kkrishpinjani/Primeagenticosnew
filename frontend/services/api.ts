@@ -138,3 +138,27 @@ export const patch = async <T>(url: string, body?: unknown): Promise<T> =>
 
 export const remove = async <T>(url: string): Promise<T> =>
   (await api.delete<T>(url)).data;
+
+/**
+ * Multipart upload. The Content-Type header is deleted rather than set, so the
+ * browser supplies its own with the multipart boundary — setting it by hand
+ * produces a body the server cannot parse.
+ *
+ * Ingestion parses, chunks and embeds inline, so this borrows the long timeout
+ * used by the execution endpoints.
+ */
+export const upload = async <T>(
+  url: string,
+  formData: FormData,
+  onProgress?: (percent: number) => void,
+): Promise<T> =>
+  (
+    await api.post<T>(url, formData, {
+      headers: { 'Content-Type': undefined },
+      timeout: LONG_TIMEOUT_MS,
+      onUploadProgress: (event) => {
+        if (!onProgress || !event.total) return;
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      },
+    })
+  ).data;

@@ -45,6 +45,10 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (UniqueConstraint("email", name="uq_users_email"),)
 
+    # Declares the tenant anchor to app.core.tenant. A model without this is
+    # shared across tenants; see TENANT_SCOPED_MODELS for the audited list.
+    __tenant_column__ = "organization_id"
+
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     full_name: Mapped[str] = mapped_column(String(160), nullable=False)

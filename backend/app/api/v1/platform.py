@@ -14,6 +14,10 @@ from app.schemas.platform import (
     InstallResponse,
     ListingListResponse,
     ListingOut,
+    MCPCallRequest,
+    MCPServerCreate,
+    MCPServerListResponse,
+    MCPServerOut,
     OrgOut,
     PasswordChange,
     ProfileUpdate,
@@ -23,9 +27,13 @@ from app.schemas.platform import (
     UserUpdate,
 )
 from app.schemas.auth import UserOut
+from app.services.mcp_service import mcp_service
 from app.services.platform_service import admin_service, marketplace_service, record_audit
 
 router = APIRouter(tags=["Platform"])
+
+# MCP has its own prefix and tag; it is registered alongside this router.
+mcp_router = APIRouter(prefix="/mcp/servers", tags=["MCP"])
 
 AdminOnly = Depends(require_roles("admin"))
 
@@ -136,3 +144,55 @@ def change_password(payload: PasswordChange, db: DbSession, user: CurrentUser) -
     db.commit()
     record_audit(db, actor=user.full_name, action="password.change", target=user.email)
     return {"success": True, "message": "Password updated."}
+
+
+# =========================================================== MCP servers
+@mcp_router.get("", response_model=MCPServerListResponse, summary="List MCP servers")
+def list_mcp_servers(db: DbSession, user: CurrentUser) -> MCPServerListResponse:
+    return MCPServerListResponse(
+        servers=[MCPServerOut(**mcp_service.to_out(s)) for s in mcp_service.list_servers(db)]
+    )
+
+
+@mcp_router.post("", response_model=MCPServerOut, status_code=status.HTTP_201_CREATED,
+                 summary="Register an MCP server")
+def create_mcp_server(
+    payload: MCPServerCreate, db: DbSession, user: CurrentUser
+) -> MCPServerOut:
+    server = mcp_service.create(db, payload, created_by=user.full_name)
+    return MCPServerOut(**mcp_service.to_out(server))
+
+
+@mcp_router.get("/{server_id}", response_model=MCPServerOut, summary="Get one MCP server")
+def get_mcp_server(server_id: str, db: DbSession, user: CurrentUser) -> MCPServerOut:
+    return MCPServerOut(**mcp_service.to_out(mcp_service.get(db, server_id)))
+
+
+@mcp_router.put("/{server_id}", response_model=MCPServerOut, summary="Update an MCP server")
+def update_mcp_server(
+    server_id: str, payload: MCPServerCreate, db: DbSession, user: CurrentUser
+) -> MCPServerOut:
+    return MCPServerOut(**mcp_service.to_out(mcp_service.update(db, server_id, payload)))
+
+
+@mcp_router.delete("/{server_id}", status_code=status.HTTP_204_NO_CONTENT,
+                   summary="Remove an MCP server and its mirrored tools")
+def delete_mcp_server(server_id: str, db: DbSession, user: CurrentUser) -> None:
+    mcp_service.delete(db, server_id)
+
+
+@mcp_router.post("/{server_id}/discover", summary="Discover tools and mirror them")
+def discover_mcp_tools(server_id: str, db: DbSession, user: CurrentUser) -> dict:
+    return mcp_service.discover(db, server_id)
+
+
+@mcp_router.get("/{server_id}/health", summary="Probe an MCP server")
+def mcp_server_health(server_id: str, db: DbSession, user: CurrentUser) -> dict:
+    return mcp_service.health(db, server_id)
+
+
+@mcp_router.post("/{server_id}/call", summary="Invoke a tool on an MCP server")
+def call_mcp_tool(
+    server_id: str, payload: MCPCallRequest, db: DbSession, user: CurrentUser
+) -> dict:
+    return mcp_service.call_tool(db, server_id, payload.tool, payload.arguments)

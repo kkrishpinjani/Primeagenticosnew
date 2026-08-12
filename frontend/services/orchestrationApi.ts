@@ -9,6 +9,8 @@ import type {
   Workflow,
   WorkflowFormData,
   WorkflowRun,
+  WorkflowRuntimeHealth,
+  WorkflowStatistics,
 } from '@/types/workflow';
 
 export const workflowApi = {
@@ -29,6 +31,16 @@ export const workflowApi = {
       )
     ).runs,
   getRun: (runId: string) => get<WorkflowRun>(`/workflows/runs/${runId}`),
+
+  /* Runtime controls. A run is controllable until it reaches a terminal state. */
+  pause: (runId: string, note = '') =>
+    post<WorkflowRun>(`/workflows/runs/${runId}/pause`, { note }),
+  resume: (runId: string) => post<WorkflowRun>(`/workflows/runs/${runId}/resume`),
+  cancel: (runId: string, note = '') =>
+    post<WorkflowRun>(`/workflows/runs/${runId}/cancel`, { note }),
+
+  statistics: () => get<WorkflowStatistics>('/workflows/statistics'),
+  health: () => get<WorkflowRuntimeHealth>('/workflows/health'),
 };
 
 type ApprovalListPayload = { approvals: Approval[]; counts: ApprovalCounts };

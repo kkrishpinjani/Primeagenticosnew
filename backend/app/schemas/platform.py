@@ -156,3 +156,51 @@ class ProfileUpdate(BaseModel):
 class PasswordChange(BaseModel):
     currentPassword: str
     newPassword: str = Field(min_length=8, max_length=128)
+
+
+# ------------------------------------------------------------------- MCP
+MCPTransport = Literal["http", "stdio"]
+MCPStatus = Literal["Connected", "Disconnected", "Error"]
+
+
+class MCPServerCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    description: str = ""
+    transport: MCPTransport = "http"
+    url: str = ""
+    command: str = ""
+    # Write-only: the token is accepted here but never returned.
+    authToken: str = ""
+    enabled: bool = True
+
+
+class MCPToolDescriptor(BaseModel):
+    name: str
+    description: str = ""
+
+
+class MCPServerOut(BaseModel):
+    serverId: str
+    name: str
+    description: str
+    transport: str
+    url: str
+    command: str
+    hasAuthToken: bool
+    status: MCPStatus
+    lastError: str | None = None
+    enabled: bool
+    toolCount: int
+    discoveredTools: list[MCPToolDescriptor]
+    createdBy: str
+    createdAt: datetime
+    lastSeenAt: datetime | None = None
+
+
+class MCPServerListResponse(BaseModel):
+    servers: list[MCPServerOut]
+
+
+class MCPCallRequest(BaseModel):
+    tool: str = Field(min_length=1, max_length=200)
+    arguments: dict = Field(default_factory=dict)

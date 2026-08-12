@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import api_router
 from app.core.config import settings
+from app.core.telemetry import setup_tracing
 from app.db.seed import init_db
 
 logging.basicConfig(
@@ -50,6 +51,10 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+# Instrument after the routes are registered so span names carry the route
+# template (/workflows/{workflow_id}) rather than each concrete path.
+setup_tracing(app)
 
 
 @app.get("/", tags=["Meta"], summary="Service banner")

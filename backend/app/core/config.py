@@ -54,6 +54,43 @@ class Settings(BaseSettings):
     # halted mid-sentence and the run is recorded as a failure.
     LLM_MAX_TOOL_ITERATIONS: int = 6
 
+    # USD per 1,000 tokens, used to cost executions in the Runtime Center.
+    # Zero by default because the default provider is local Ollama, where the
+    # marginal cost of a token genuinely is nothing — reporting a dollar figure
+    # for it would be fiction. Set this when pointing at a metered API.
+    LLM_COST_PER_1K_TOKENS: float = 0.0
+
+    # Shared token guarding /monitoring/metrics. Empty leaves the scrape
+    # endpoint open, which is fine on a private network and not otherwise.
+    METRICS_TOKEN: str = ""
+
+    # --- Tracing ---------------------------------------------------------
+    # Off by default: with no collector running, an exporter would retry
+    # against nothing on every request.
+    OTEL_ENABLED: bool = False
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = "http://localhost:4318"
+    OTEL_SERVICE_NAME: str = ""
+
+    # --- Task queue ------------------------------------------------------
+    # Off by default so the platform runs with no Redis. When enabled,
+    # workflow execution is handed to a Celery worker instead of running
+    # inline in the request.
+    CELERY_ENABLED: bool = False
+
+    # --- Single sign-on (OIDC) -------------------------------------------
+    # Unset by default; local password auth remains the only method until
+    # an issuer and client credentials are supplied.
+    OIDC_ISSUER: str = ""
+    OIDC_CLIENT_ID: str = ""
+    OIDC_CLIENT_SECRET: str = ""
+    OIDC_SCOPES: str = "openid email profile"
+    # Create a local account on first successful sign-in.
+    OIDC_AUTO_PROVISION: bool = True
+    OIDC_DEFAULT_ROLE: str = "viewer"
+    OIDC_DEFAULT_ORG_SLUG: str = ""
+    # Refuse identities the provider has not verified the email for.
+    OIDC_REQUIRE_VERIFIED_EMAIL: bool = True
+
     ANTHROPIC_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
 

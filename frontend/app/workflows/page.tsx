@@ -8,17 +8,25 @@ import {
   CardContent,
   Chip,
   Divider,
+  Grid,
   IconButton,
+  InputAdornment,
   MenuItem,
   Skeleton,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import HistoryIcon from '@mui/icons-material/History';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import SaveIcon from '@mui/icons-material/SaveOutlined';
+import SearchIcon from '@mui/icons-material/Search';
+import SettingsIcon from '@mui/icons-material/SettingsOutlined';
 import {
   addEdge,
   Background,
@@ -42,9 +50,12 @@ import PageHeader from '@/components/common/PageHeader';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import AppShell from '@/components/layout/AppShell';
 import AgenticNode from '@/components/workflows/AgenticNode';
+import ExecutionHistory from '@/components/workflows/ExecutionHistory';
 import NodeInspector from '@/components/workflows/NodeInspector';
 import NodePalette from '@/components/workflows/NodePalette';
 import RunTimeline from '@/components/workflows/RunTimeline';
+import WorkflowCard from '@/components/workflows/WorkflowCard';
+import WorkflowForm from '@/components/workflows/WorkflowForm';
 import { NODE_META } from '@/components/workflows/nodeMeta';
 import { useVizMode } from '@/hooks/useVizMode';
 import { agentApi, crewApi, llmApi, toolApi } from '@/services/runtimeApi';
@@ -54,6 +65,7 @@ import type {
   GraphNode,
   NodeKind,
   Workflow,
+  WorkflowFormData,
   WorkflowRun,
 } from '@/types/workflow';
 
@@ -83,6 +95,17 @@ function StudioContent() {
   const [input, setInput] = React.useState('');
   const [deleting, setDeleting] = React.useState<Workflow | null>(null);
   const [workflowEngines, setWorkflowEngines] = React.useState<EngineOption[]>([]);
+
+  const [tab, setTab] = React.useState<'browse' | 'design'>('browse');
+  const [search, setSearch] = React.useState('');
+  const [formOpen, setFormOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState<Workflow | null>(null);
+  const [runningId, setRunningId] = React.useState<string | null>(null);
+
+  const [historyOpen, setHistoryOpen] = React.useState(false);
+  const [history, setHistory] = React.useState<WorkflowRun[]>([]);
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  const [busyRunId, setBusyRunId] = React.useState<string | null>(null);
 
   const selected = workflows.find((w) => w.workflowId === selectedId) ?? null;
 
@@ -340,27 +363,157 @@ function StudioContent() {
     }
   };
 
-  const createWorkflow = async () => {
+  const filteredWorkflows = React.useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    if (!keyword) return workflows;
+    return workflows.filter(
+      (w) =>
+        w.name.toLowerCase().includes(keyword) ||
+        w.description.toLowerCase().includes(keyword) ||
+        w.status.toLowerCase().includes(keyword) ||
+        w.trigger.toLowerCase().includes(keyword),
+    );
+  }, [workflows, search]);
+
+  /** Create and edit both go through the metadata form. */
+  const submitForm = async (data: WorkflowFormData) => {
+    try {
+      if (editing) {
+        await workflowApi.update(editing.workflowId, data);
+        enqueueSnackbar('Workflow updated', { variant: 'success' });
+        await load();
+      } else {
+        const created = await workflowApi.create({
+          ...data,
+          // Every new workflow starts with a trigger so the canvas is runnable.
+          nodes: [
+            {
+              id: 'n1',
+              type: 'agenticNode',
+              position: { x: 60, y: 140 },
+              data: {
+                kind: 'trigger',
+                label: `${data.trigger} trigger`,
+                ref: data.trigger,
+                description: '',
+              },
+            },
+          ],
+          edges: [],
+        });
+        enqueueSnackbar('Workflow created', { variant: 'success' });
+        await load();
+        setSelectedId(created.workflowId);
+        setTab('design');
+      }
+      setFormOpen(false);
+      setEditing(null);
+    } catch (err) {
+      enqueueSnackbar(err instanceof Error ? err.message : 'Save failed', { variant: 'error' });
+    }
+  };
+
+  const runFromCard = async (workflowId: string) => {
+    setRunningId(workflowId);
+    try {
+      const result = await workflowApi.execute(workflowId, '');
+      enqueueSnackbar(
+        result.status === 'AwaitingApproval'
+          ? 'Paused — waiting for approval'
+          : `Workflow ${result.status.toLowerCase()}`,
+        {
+          variant:
+            result.status === 'Completed'
+              ? 'success'
+              : result.status === 'AwaitingApproval'
+                ? 'warning'
+                : 'error',
+        },
+      );
+      // Surface the result on the canvas the reviewer is most likely to open next.
+      setSelectedId(workflowId);
+      setRun(result);
+      await load();
+    } catch (err) {
+      enqueueSnackbar(err instanceof Error ? err.message : 'Run failed', { variant: 'error' });
+    } finally {
+      setRunningId(null);
+    }
+  };
+
+  const loadHistory = React.useCallback(async (workflowId?: string) => {
+    setHistoryLoading(true);
+    try {
+      setHistory(await workflowApi.runs(workflowId));
+    } catch (err) {
+      enqueueSnackbar(err instanceof Error ? err.message : 'Could not load run history', {
+        variant: 'error',
+      });
+    } finally {
+      setHistoryLoading(false);
+    }
+    // enqueueSnackbar is stable in notistack; excluded to keep this callback stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openHistory = (workflowId?: string) => {
+    setHistoryOpen(true);
+    void loadHistory(workflowId);
+  };
+
+  /** Pause / resume / cancel share the same busy-state and refresh handling. */
+  const controlRun = async (
+    runId: string,
+    action: 'pause' | 'resume' | 'cancel',
+  ) => {
+    setBusyRunId(runId);
+    try {
+      const updated =
+        action === 'pause'
+          ? await workflowApi.pause(runId)
+          : action === 'resume'
+            ? await workflowApi.resume(runId)
+            : await workflowApi.cancel(runId);
+
+      enqueueSnackbar(`Run ${updated.status.toLowerCase()}`, {
+        variant:
+          updated.status === 'Completed'
+            ? 'success'
+            : updated.status === 'Failed'
+              ? 'error'
+              : 'warning',
+      });
+
+      // Keep the canvas in step when the controlled run is the one on screen.
+      if (run?.runId === runId) setRun(updated);
+      await Promise.all([loadHistory(selectedId ?? undefined), load()]);
+    } catch (err) {
+      enqueueSnackbar(err instanceof Error ? err.message : `Could not ${action} the run`, {
+        variant: 'error',
+      });
+    } finally {
+      setBusyRunId(null);
+    }
+  };
+
+  const cloneWorkflow = async (workflowId: string) => {
+    const source = workflows.find((w) => w.workflowId === workflowId);
+    if (!source) return;
     try {
       const created = await workflowApi.create({
-        name: `New workflow ${workflows.length + 1}`,
-        description: 'Describe what this workflow does.',
-        trigger: 'manual',
-        nodes: [
-          {
-            id: 'n1',
-            type: 'agenticNode',
-            position: { x: 60, y: 140 },
-            data: { kind: 'trigger', label: 'Manual trigger', ref: 'manual', description: '' },
-          },
-        ],
-        edges: [],
+        name: `${source.name} (copy)`,
+        description: source.description,
+        trigger: source.trigger,
+        status: 'Draft',
+        engine: source.engine,
+        nodes: source.nodes,
+        edges: source.edges,
       });
-      enqueueSnackbar('Workflow created', { variant: 'success' });
+      enqueueSnackbar(`Cloned as "${created.name}"`, { variant: 'success' });
       await load();
       setSelectedId(created.workflowId);
     } catch (err) {
-      enqueueSnackbar(err instanceof Error ? err.message : 'Create failed', { variant: 'error' });
+      enqueueSnackbar(err instanceof Error ? err.message : 'Clone failed', { variant: 'error' });
     }
   };
 
@@ -394,19 +547,44 @@ function StudioContent() {
         subtitle="Compose agents, crews, tools and approval gates into an executable pipeline"
         actions={
           <Stack direction="row" spacing={1.5}>
-            <Button variant="outlined" onClick={createWorkflow}>
-              New workflow
+            <Button
+              variant="outlined"
+              startIcon={<HistoryIcon />}
+              onClick={() => openHistory(tab === 'design' ? selectedId ?? undefined : undefined)}
+            >
+              History
             </Button>
             <Button
-              startIcon={<SaveIcon />}
-              onClick={save}
-              disabled={!selected || saving || !dirty}
+              variant="outlined"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
             >
-              {dirty ? 'Save changes' : 'Saved'}
+              New workflow
             </Button>
+            {tab === 'design' && (
+              <Button
+                startIcon={<SaveIcon />}
+                onClick={save}
+                disabled={!selected || saving || !dirty}
+              >
+                {dirty ? 'Save changes' : 'Saved'}
+              </Button>
+            )}
           </Stack>
         }
       />
+
+      {!loading && workflows.length > 0 && (
+        <Card>
+          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 1 }}>
+            <Tab value="browse" label={`Browse (${workflows.length})`} />
+            <Tab value="design" label="Design canvas" />
+          </Tabs>
+        </Card>
+      )}
 
       {loading ? (
         <Skeleton variant="rounded" height={640} />
@@ -416,10 +594,68 @@ function StudioContent() {
             <EmptyState
               title="No workflows yet"
               description="Create a workflow to start orchestrating agents and approvals."
-              action={{ label: 'New workflow', onClick: createWorkflow }}
+              action={{
+                label: 'New workflow',
+                onClick: () => {
+                  setEditing(null);
+                  setFormOpen(true);
+                },
+              }}
             />
           </CardContent>
         </Card>
+      ) : tab === 'browse' ? (
+        <>
+          <TextField
+            fullWidth
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search workflows by name, description, status or trigger…"
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: 19, color: 'text.disabled' }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+
+          {filteredWorkflows.length === 0 ? (
+            <Card>
+              <CardContent>
+                <EmptyState
+                  title="No matching workflows"
+                  description="Nothing matches your search. Try different wording."
+                  action={{ label: 'Clear search', onClick: () => setSearch('') }}
+                />
+              </CardContent>
+            </Card>
+          ) : (
+            <Grid container spacing={2.5}>
+              {filteredWorkflows.map((w, i) => (
+                <Grid key={w.workflowId} size={{ xs: 12, md: 6, xl: 4 }}>
+                  <WorkflowCard
+                    workflow={w}
+                    index={i}
+                    busy={runningId === w.workflowId}
+                    onExecute={runFromCard}
+                    onEdit={(id) => {
+                      setSelectedId(id);
+                      setTab('design');
+                    }}
+                    onClone={cloneWorkflow}
+                    onDelete={(id) => {
+                      const target = workflows.find((x) => x.workflowId === id);
+                      if (target) setDeleting(target);
+                    }}
+                  />
+                </Grid>
+              ))}
+            </Grid>
+          )}
+        </>
       ) : (
         <>
           {/* Workflow selector + run bar */}
@@ -483,6 +719,20 @@ function StudioContent() {
                       />
                     </>
                   )}
+                  <Tooltip title="Edit workflow metadata">
+                    <span>
+                      <IconButton
+                        onClick={() => {
+                          if (!selected) return;
+                          setEditing(selected);
+                          setFormOpen(true);
+                        }}
+                        disabled={!selected}
+                      >
+                        <SettingsIcon />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
                   <Button
                     startIcon={<PlayArrowIcon />}
                     onClick={execute}
@@ -589,6 +839,30 @@ function StudioContent() {
           </Card>
         </>
       )}
+
+      <ExecutionHistory
+        open={historyOpen}
+        workflowName={tab === 'design' ? selected?.name : undefined}
+        runs={history}
+        loading={historyLoading}
+        busyRunId={busyRunId}
+        onClose={() => setHistoryOpen(false)}
+        onRefresh={() => loadHistory(tab === 'design' ? selectedId ?? undefined : undefined)}
+        onPause={(runId) => controlRun(runId, 'pause')}
+        onResume={(runId) => controlRun(runId, 'resume')}
+        onCancel={(runId) => controlRun(runId, 'cancel')}
+      />
+
+      <WorkflowForm
+        open={formOpen}
+        workflow={editing}
+        engines={workflowEngines}
+        onClose={() => {
+          setFormOpen(false);
+          setEditing(null);
+        }}
+        onSubmit={submitForm}
+      />
 
       <ConfirmDialog
         open={Boolean(deleting)}

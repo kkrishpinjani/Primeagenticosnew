@@ -11,11 +11,12 @@ so a paused run survives a server restart, because the position is in the row,
 not in memory.
 """
 
+import logging
 import time
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.agent import Agent, Crew, public_id
@@ -27,6 +28,8 @@ from app.services.event_bus import event_bus
 from app.services.integrations import dify_client, n8n_client
 from app.services.tool_loader import tool_loader
 
+log = logging.getLogger(__name__)
+
 # A run may not exceed this many node visits — cheap protection against a
 # cycle drawn on the canvas.
 MAX_NODE_VISITS = 60
@@ -34,6 +37,26 @@ MAX_NODE_VISITS = 60
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _observer():
+    """
+    Runtime observability, imported lazily.
+
+    `runtime_service` reads from this module, so importing it at module scope
+    would be circular. Observability must also never break execution: if the
+    import or a write fails, the run carries on regardless.
+    """
+    from app.services.runtime_service import runtime_service
+
+    return runtime_service
+
+
+def _log(db: Session, run_id: str, message: str, *, level: str = "INFO", **details) -> None:
+    try:
+        _observer().write_log(db, run_id, message, level=level, details=details or {})
+    except Exception:  # noqa: BLE001 - diagnostics must not fail a run
+        log.debug("Could not write runtime log for %s", run_id, exc_info=True)
 
 
 class WorkflowExecutor:
@@ -108,12 +131,21 @@ class WorkflowExecutor:
         wf_name = run.workflow.name
         started = time.perf_counter()
 
-        def done(detail: str, ok: bool = True, skipped: bool = False) -> dict:
+        def done(
+            detail: str,
+            ok: bool = True,
+            skipped: bool = False,
+            tokens: int = 0,
+            tool_calls: int = 0,
+        ) -> dict:
             """
             `skipped` separates "this step has no backing system configured"
             from "this step broke". A missing integration should not abort an
             otherwise healthy run — the operator sees exactly what did not
             happen and the pipeline carries on. A genuine error still halts.
+
+            `tokens` is recorded per step so a run's total LLM cost is the sum
+            of what its nodes actually consumed, rather than an estimate.
             """
             return {
                 "nodeId": node["id"],
@@ -122,6 +154,8 @@ class WorkflowExecutor:
                 "status": "skipped" if skipped else ("ok" if ok else "error"),
                 "durationMs": int((time.perf_counter() - started) * 1000) or 1,
                 "detail": detail,
+                "tokens": tokens,
+                "toolCalls": tool_calls,
             }
 
         def unconfigured(reason: str) -> bool:
@@ -146,6 +180,8 @@ class WorkflowExecutor:
                     f"{agent.name}: {result.toolCalls} tool call(s), "
                     f"{result.durationMs} ms",
                     ok=result.success,
+                    tokens=int(getattr(result, "tokensUsed", 0) or 0),
+                    tool_calls=int(result.toolCalls or 0),
                 )
             except HTTPException as exc:
                 return done(f"{agent.name}: {exc.detail}", ok=False)
@@ -160,6 +196,7 @@ class WorkflowExecutor:
                 return done(
                     f"{crew.name}: {len(result.steps)} agent(s), {result.totalDurationMs} ms",
                     ok=result.success,
+                    tool_calls=sum(int(s.toolCalls or 0) for s in result.steps),
                 )
             except HTTPException as exc:
                 return done(f"{crew.name}: {exc.detail}", ok=False)
@@ -171,7 +208,8 @@ class WorkflowExecutor:
                 return done("No tool bound to this node", ok=False)
             result = tool_loader.execute(db, tool, tool_loader.default_payload(tool))
             if result.success:
-                return done(f"{tool.name} responded in {result.durationMs} ms")
+                # A tool node is one invocation by definition.
+                return done(f"{tool.name} responded in {result.durationMs} ms", tool_calls=1)
             reason = result.error or "unknown error"
             return done(
                 f"{tool.name} skipped — {reason}" if unconfigured(reason)
@@ -289,14 +327,64 @@ class WorkflowExecutor:
                 ]
                 db.commit()
                 self._raise_approval(db, wf, run, node)
+                _log(
+                    db,
+                    run.run_id,
+                    f"Paused at approval gate '{node.get('data', {}).get('label', node_id)}'.",
+                    level="WARN",
+                    nodeId=node_id,
+                )
                 return
 
             seen.add(node_id)
+
+            # One span per node, so the trace tree shows where time went.
+            span = None
+            try:
+                span = _observer().start_span(
+                    db,
+                    run.run_id,
+                    node.get("data", {}).get("label", node_id),
+                    component=kind or "node",
+                    node_id=node_id,
+                )
+            except Exception:  # noqa: BLE001 - tracing is best-effort
+                log.debug("Could not open span for %s", node_id, exc_info=True)
+
             step = self._run_node(db, node, run)
             steps.append(step)
             run.steps = list(steps)
             run.current_node = node_id
             db.commit()
+
+            if span is not None:
+                try:
+                    _observer().end_span(
+                        db,
+                        span,
+                        status_value={
+                            "ok": "Completed",
+                            "error": "Failed",
+                            "skipped": "Cancelled",
+                        }.get(step["status"], "Completed"),
+                        duration_ms=step["durationMs"],
+                        metadata={
+                            "detail": step["detail"],
+                            "tokens": step.get("tokens", 0),
+                        },
+                    )
+                except Exception:  # noqa: BLE001
+                    log.debug("Could not close span for %s", node_id, exc_info=True)
+
+            _log(
+                db,
+                run.run_id,
+                f"{step['label']}: {step['detail']}",
+                level={"error": "ERROR", "skipped": "WARN"}.get(step["status"], "INFO"),
+                nodeId=node_id,
+                kind=kind,
+                durationMs=step["durationMs"],
+            )
 
             event_bus.publish(
                 f"{wf.name} · {step['label']}: {step['detail']}",
@@ -319,6 +407,13 @@ class WorkflowExecutor:
                     level="error",
                     source=wf.name,
                     meta={"runId": run.run_id},
+                )
+                _log(
+                    db,
+                    run.run_id,
+                    f"Run failed at '{step['label']}': {step['detail']}",
+                    level="ERROR",
+                    nodeId=node_id,
                 )
                 self._record_outcome(db, wf, success=False, duration=run.duration_ms)
                 return
@@ -349,6 +444,14 @@ class WorkflowExecutor:
             level="warning" if skipped else "success",
             source=wf.name,
             meta={"runId": run.run_id},
+        )
+        _log(
+            db,
+            run.run_id,
+            f"Run completed in {run.duration_ms} ms"
+            + (f" with {len(skipped)} step(s) skipped." if skipped else "."),
+            level="WARN" if skipped else "INFO",
+            durationMs=run.duration_ms,
         )
         self._record_outcome(db, wf, success=True, duration=run.duration_ms)
 
@@ -399,6 +502,13 @@ class WorkflowExecutor:
             channel="workflow",
             source=wf.name,
             meta={"runId": run.run_id},
+        )
+        _log(
+            db,
+            run.run_id,
+            f"Run started for '{wf.name}' via {payload.trigger}.",
+            workflow=wf.workflow_id,
+            engine=wf.engine,
         )
 
         nodes, _ = self._index(wf)
@@ -476,6 +586,208 @@ class WorkflowExecutor:
             self._walk(db, wf, run, node_id)
             if run.status in ("Failed", "AwaitingApproval"):
                 return
+
+    # ----------------------------------------------------- Runtime controls
+    def _open_run(self, db: Session, run_id: str) -> WorkflowRun:
+        """Fetch a run that is still in a controllable state."""
+        run = self.get_run(db, run_id)
+        if run.status in ("Completed", "Failed", "Cancelled"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Run '{run_id}' already finished with status {run.status}.",
+            )
+        return run
+
+    def pause(self, db: Session, run_id: str, note: str = "") -> WorkflowRun:
+        """
+        Park a run so it stops advancing.
+
+        The native engine walks the graph synchronously inside the request, so a
+        run is only observably `Running` while that call is in flight. In
+        practice this parks a run sitting at an approval gate, and marks any
+        in-flight run so the walk stops at the next node boundary.
+        """
+        run = self._open_run(db, run_id)
+        if run.status == "Paused":
+            return run
+
+        run.status = "Paused"
+        run.steps = list(run.steps or []) + [
+            {
+                "nodeId": run.current_node or "—",
+                "label": "Paused",
+                "kind": "control",
+                "status": "waiting",
+                "durationMs": 0,
+                "detail": note or "Paused by operator",
+            }
+        ]
+        db.commit()
+        db.refresh(run)
+
+        event_bus.publish(
+            f"{run.workflow.name} paused by operator",
+            channel="workflow",
+            level="warning",
+            source=run.workflow.name,
+            meta={"runId": run.run_id},
+        )
+        return run
+
+    def resume_paused(self, db: Session, run_id: str) -> WorkflowRun:
+        """Continue a run parked by `pause()` from where it stopped."""
+        run = self.get_run(db, run_id)
+        if run.status != "Paused":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Run '{run_id}' is {run.status}, not Paused.",
+            )
+
+        wf = run.workflow
+        run.status = "Running"
+        # Drop the marker step so the timeline reads as one continuous run.
+        run.steps = [s for s in (run.steps or []) if s.get("kind") != "control"]
+        db.commit()
+
+        event_bus.publish(
+            f"{wf.name} resumed by operator",
+            channel="workflow",
+            source=wf.name,
+            meta={"runId": run.run_id},
+        )
+
+        # Continue from the successors of the last completed node. With no
+        # position recorded the run has nothing left to do, so close it out.
+        _, outgoing = self._index(wf)
+        nexts = outgoing.get(run.current_node or "", [])
+        if not nexts:
+            steps = list(run.steps or [])
+            run.status = "Completed"
+            run.current_node = None
+            run.finished_at = _now()
+            run.duration_ms = sum(s["durationMs"] for s in steps)
+            db.commit()
+            self._record_outcome(db, wf, success=True, duration=run.duration_ms)
+            db.refresh(run)
+            return run
+
+        for node_id in nexts:
+            self._walk(db, wf, run, node_id)
+            if run.status in ("Failed", "AwaitingApproval"):
+                break
+
+        db.refresh(run)
+        return run
+
+    def cancel(self, db: Session, run_id: str, note: str = "") -> WorkflowRun:
+        """Terminate a run. Any approval still open against it is withdrawn."""
+        run = self._open_run(db, run_id)
+        wf = run.workflow
+        steps = list(run.steps or [])
+
+        # A gate left Pending would otherwise sit in the queue forever, pointing
+        # at a run that no longer exists to resume.
+        open_gates = db.scalars(
+            select(Approval).where(
+                Approval.run_id == run.run_id, Approval.status == "Pending"
+            )
+        ).all()
+        for gate in open_gates:
+            gate.status = "Rejected"
+            gate.decided_at = _now()
+            gate.decision_note = note or "Run cancelled before a decision was made"
+
+        run.status = "Cancelled"
+        run.current_node = None
+        run.finished_at = _now()
+        run.duration_ms = sum(s["durationMs"] for s in steps)
+        run.error = note or "Cancelled by operator"
+        run.steps = [
+            {**s, "status": "skipped", "detail": "Cancelled before completion"}
+            if s.get("status") == "waiting"
+            else s
+            for s in steps
+        ]
+        db.commit()
+
+        event_bus.publish(
+            f"{wf.name} cancelled by operator"
+            + (f" ({len(open_gates)} approval withdrawn)" if open_gates else ""),
+            channel="workflow",
+            level="warning",
+            source=wf.name,
+            meta={"runId": run.run_id},
+        )
+        self._record_outcome(db, wf, success=False, duration=run.duration_ms)
+        db.refresh(run)
+        return run
+
+    # ----------------------------------------------------------- Dashboard
+    def statistics(self, db: Session) -> dict:
+        """Aggregate counters for the Workflow Studio dashboard."""
+        workflows = list(db.scalars(select(Workflow)))
+        runs = list(db.scalars(select(WorkflowRun)))
+        by_status: dict[str, int] = {}
+        for run in runs:
+            by_status[run.status] = by_status.get(run.status, 0) + 1
+
+        pending_approvals = (
+            db.scalar(
+                select(func.count())
+                .select_from(Approval)
+                .where(Approval.status == "Pending")
+            )
+            or 0
+        )
+        completed = by_status.get("Completed", 0)
+        finished = completed + by_status.get("Failed", 0) + by_status.get("Cancelled", 0)
+
+        return {
+            "workflows": len(workflows),
+            "published": sum(1 for w in workflows if w.status == "Published"),
+            "drafts": sum(1 for w in workflows if w.status == "Draft"),
+            "totalRuns": len(runs),
+            "running": by_status.get("Running", 0),
+            "paused": by_status.get("Paused", 0),
+            "awaitingApproval": by_status.get("AwaitingApproval", 0),
+            "completed": completed,
+            "failed": by_status.get("Failed", 0),
+            "cancelled": by_status.get("Cancelled", 0),
+            "pendingApprovals": pending_approvals,
+            "successRate": round(completed / finished * 100, 1) if finished else 100.0,
+            "avgDurationMs": int(sum(r.duration_ms for r in runs) / len(runs)) if runs else 0,
+        }
+
+    def health(self, db: Session) -> dict:
+        """Runtime health for the Studio — which engines are actually usable."""
+        try:
+            from app.services.langgraph_engine import langgraph_engine  # noqa: F401
+
+            langgraph_available = True
+            langgraph_error: str | None = None
+        except Exception as exc:  # pragma: no cover - depends on optional install
+            langgraph_available = False
+            langgraph_error = str(exc)
+
+        stuck = db.scalar(
+            select(func.count())
+            .select_from(WorkflowRun)
+            .where(WorkflowRun.status.in_(("Running", "Paused", "AwaitingApproval")))
+        ) or 0
+
+        return {
+            "status": "ok",
+            "engines": {
+                "native": {"available": True},
+                "langgraph": {
+                    "available": langgraph_available,
+                    **({"error": langgraph_error} if langgraph_error else {}),
+                },
+            },
+            "openRuns": stuck,
+            "maxNodeVisits": MAX_NODE_VISITS,
+            "at": _now().isoformat(),
+        }
 
     # ----------------------------------------------------------------- Runs
     def runs(self, db: Session, workflow_id: str | None = None, limit: int = 25):

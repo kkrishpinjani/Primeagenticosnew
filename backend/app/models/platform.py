@@ -8,8 +8,49 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.session import Base
 
 
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+class MCPServer(Base):
+    """A Model Context Protocol server the platform can borrow tools from.
+
+    Tools discovered on a server are mirrored into the normal `tools` catalogue
+    so agents invoke them exactly like any built-in tool — the MCP hop is an
+    implementation detail of the transport, not a second tool system.
+    """
+
+    __tablename__ = "mcp_servers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    server_id: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+
+    # 'http' speaks JSON-RPC over HTTP. 'stdio' launches a local process; it is
+    # modelled here but only reachable where the platform can spawn processes.
+    transport: Mapped[str] = mapped_column(String(20), default="http")
+    url: Mapped[str] = mapped_column(String(500), default="")
+    command: Mapped[str] = mapped_column(String(500), default="")
+
+    # Sent as a bearer token when present. Stored as-is; treat the row as a
+    # secret and keep database access restricted.
+    auth_token: Mapped[str] = mapped_column(String(500), default="")
+
+    # Connected | Disconnected | Error
+    status: Mapped[str] = mapped_column(String(20), default="Disconnected", index=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    tool_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Tool descriptors from the last successful discovery.
+    discovered_tools: Mapped[list] = mapped_column(JSON, default=list)
+
+    created_by: Mapped[str] = mapped_column(String(160), default="system")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class MarketplaceListing(Base):

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
@@ -17,7 +17,14 @@ from app.core.security import (
     verify_password,
 )
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RefreshRequest, TokenPair, UserOut
+from app.services.oidc_service import SSO_ONLY_PASSWORD, oidc_service
+from app.schemas.auth import (
+    LoginRequest,
+    RefreshRequest,
+    SSOCallbackRequest,
+    TokenPair,
+    UserOut,
+)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -30,6 +37,16 @@ INVALID_CREDENTIALS = HTTPException(
 
 def _authenticate(db, email: str, password: str) -> User:
     user = db.scalar(select(User).where(User.email == email.lower().strip()))
+
+    # An SSO-provisioned account has no usable password hash. The verify below
+    # would fail regardless, but refusing explicitly makes the rule visible
+    # rather than a side effect of the marker string.
+    if user and user.hashed_password == SSO_ONLY_PASSWORD:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account signs in through your identity provider.",
+        )
+
     if not user or not verify_password(password, user.hashed_password):
         raise INVALID_CREDENTIALS
     if not user.is_active:
@@ -96,3 +113,27 @@ def logout(user: CurrentUser) -> dict[str, str]:
     # Stateless JWT: the client drops the tokens. A denylist lands with the
     # Redis event bus in Phase 3.
     return {"message": f"Signed out {user.email}"}
+
+
+# ---------------------------------------------------------- Single sign-on
+@router.get("/sso/status", summary="Whether SSO is configured")
+def sso_status() -> dict:
+    return oidc_service.status_report()
+
+
+@router.get("/sso/login", summary="Begin an OIDC login")
+def sso_login(redirect_uri: str = Query(min_length=1)) -> dict:
+    """
+    Returns the provider URL the browser should be sent to.
+
+    `redirect_uri` must match one registered with the provider; it is echoed
+    back in the token exchange and the provider rejects a mismatch.
+    """
+    return oidc_service.authorization_url(redirect_uri)
+
+
+@router.post("/sso/callback", response_model=TokenPair,
+             summary="Complete an OIDC login and issue platform tokens")
+def sso_callback(payload: SSOCallbackRequest, db: DbSession) -> TokenPair:
+    user = oidc_service.complete(db, payload.code, payload.state)
+    return _issue(db, user)

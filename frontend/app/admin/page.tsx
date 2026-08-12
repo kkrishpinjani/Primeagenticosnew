@@ -32,6 +32,7 @@ import KeyIcon from '@mui/icons-material/VpnKey';
 import { motion } from 'framer-motion';
 import { useSnackbar } from 'notistack';
 
+import MCPServersPanel from '@/components/admin/MCPServersPanel';
 import PageHeader from '@/components/common/PageHeader';
 import { ErrorState } from '@/components/common/StateViews';
 import AppShell from '@/components/layout/AppShell';
@@ -39,7 +40,7 @@ import { MONO_STACK } from '@/theme/theme';
 import { adminApi } from '@/services/platformApi';
 import type { AdminOverview, AuditRow } from '@/types/platform';
 
-type TabKey = 'users' | 'roles' | 'orgs' | 'keys' | 'audit';
+type TabKey = 'users' | 'roles' | 'orgs' | 'keys' | 'mcp' | 'audit';
 
 const OUTCOME_COLOR: Record<string, 'success' | 'error' | 'warning'> = {
   success: 'success',
@@ -271,6 +272,7 @@ function AdminContent() {
           <Tab value="roles" label="Roles & permissions" />
           <Tab value="orgs" label="Organisations" />
           <Tab value="keys" label="API keys" />
+          <Tab value="mcp" label="MCP servers" />
           <Tab value="audit" label="Audit log" />
         </Tabs>
         <Divider />
@@ -416,6 +418,8 @@ function AdminContent() {
                 )}
               </>
             )}
+
+            {tab === 'mcp' && <MCPServersPanel />}
 
             {tab === 'audit' && (
               <Table head={['When', 'Actor', 'Action', 'Target', 'Outcome']}>

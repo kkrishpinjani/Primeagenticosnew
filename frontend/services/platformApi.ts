@@ -1,6 +1,6 @@
 'use client';
 
-import { get, patch, post } from '@/services/api';
+import { get, patch, post, put, remove } from '@/services/api';
 import type { User } from '@/types/auth';
 import type {
   AdminOverview,
@@ -9,6 +9,9 @@ import type {
   AuditRow,
   Listing,
   ListingKind,
+  MCPServer,
+  MCPServerFormData,
+  MCPToolDescriptor,
 } from '@/types/platform';
 
 export const marketplaceApi = {
@@ -52,4 +55,27 @@ export const settingsApi = {
       currentPassword,
       newPassword,
     }),
+};
+
+export const mcpApi = {
+  list: async () => (await get<{ servers: MCPServer[] }>('/mcp/servers')).servers,
+  create: (data: MCPServerFormData) => post<MCPServer>('/mcp/servers', data),
+  update: (serverId: string, data: MCPServerFormData) =>
+    put<MCPServer>(`/mcp/servers/${serverId}`, data),
+  remove: (serverId: string) => remove<void>(`/mcp/servers/${serverId}`),
+
+  /** Ask the server what it offers and mirror those tools into the catalogue. */
+  discover: (serverId: string) =>
+    post<{ server: MCPServer; tools: MCPToolDescriptor[] }>(
+      `/mcp/servers/${serverId}/discover`,
+    ),
+  health: (serverId: string) =>
+    get<{ available: boolean; latencyMs?: number; error?: string }>(
+      `/mcp/servers/${serverId}/health`,
+    ),
+  call: (serverId: string, tool: string, args: Record<string, unknown> = {}) =>
+    post<{ success: boolean; output: unknown; durationMs: number }>(
+      `/mcp/servers/${serverId}/call`,
+      { tool, arguments: args },
+    ),
 };

@@ -12,6 +12,7 @@ from app.api.v1 import (
     llm,
     monitoring,
     platform,
+    runtime,
     tools,
     workflows,
 )
@@ -27,6 +28,8 @@ api_router.include_router(workflows.router)
 api_router.include_router(approvals.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(platform.router)
+api_router.include_router(platform.mcp_router)
 api_router.include_router(monitoring.router)
+api_router.include_router(runtime.router)
 
 __all__ = ["api_router"]

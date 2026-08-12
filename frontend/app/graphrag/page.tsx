@@ -98,6 +98,31 @@ function GraphContent() {
     [stats],
   );
 
+  /** Neighbours of the selected node, with the relationship that links them. */
+  const connected = React.useMemo(() => {
+    if (!selected) return [];
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+
+    return graph.edges.flatMap((edge) => {
+      const isSource = edge.source === selected.id;
+      const isTarget = edge.target === selected.id;
+      if (!isSource && !isTarget) return [];
+
+      const other = byId.get(isSource ? edge.target : edge.source);
+      // An edge can point outside the loaded slice; skip those rather than
+      // rendering a chip with no node behind it.
+      if (!other || other.id === selected.id) return [];
+
+      return [
+        {
+          node: other,
+          relationship: edge.type,
+          direction: isSource ? ('out' as const) : ('in' as const),
+        },
+      ];
+    });
+  }, [selected, graph]);
+
   const expand = async (node: GraphNode) => {
     setSelected(node);
     try {
@@ -317,6 +342,52 @@ function GraphContent() {
                               </Stack>
                             ))}
                           </Stack>
+
+                          <Divider />
+
+                          {/* Neighbours, as a list you can walk. Clicking one
+                              selects it and pulls in its own neighbourhood. */}
+                          <Stack direction="row" alignItems="center" spacing={1}>
+                            <Typography variant="caption" sx={{ color: 'text.disabled' }}>
+                              Connected nodes
+                            </Typography>
+                            <Chip size="small" label={connected.length} />
+                          </Stack>
+
+                          {connected.length === 0 ? (
+                            <Typography variant="caption" sx={{ color: 'text.disabled' }}>
+                              No relationships loaded for this node.
+                            </Typography>
+                          ) : (
+                            <Stack spacing={0.75}>
+                              {connected.map(({ node, relationship, direction }) => (
+                                <Chip
+                                  key={`${relationship}-${node.id}-${direction}`}
+                                  size="small"
+                                  variant="outlined"
+                                  onClick={() => expand(node)}
+                                  label={
+                                    <Box component="span" sx={{ display: 'flex', gap: 0.75 }}>
+                                      <Box
+                                        component="span"
+                                        sx={{ color: 'text.disabled', fontSize: '0.7rem' }}
+                                      >
+                                        {direction === 'out' ? '→' : '←'} {relationship}
+                                      </Box>
+                                      <Box component="span">{node.title}</Box>
+                                    </Box>
+                                  }
+                                  sx={{
+                                    cursor: 'pointer',
+                                    justifyContent: 'flex-start',
+                                    borderColor: colorForLabel(node.labels[0] ?? '', labelOrder),
+                                    '& .MuiChip-label': { overflow: 'hidden' },
+                                  }}
+                                />
+                              ))}
+                            </Stack>
+                          )}
+
                           <Button size="small" variant="outlined" onClick={() => setSelected(null)}>
                             Clear selection
                           </Button>

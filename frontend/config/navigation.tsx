@@ -5,10 +5,12 @@ import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import BuildIcon from '@mui/icons-material/Build';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import HubIcon from '@mui/icons-material/Hub';
+import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import MemoryIcon from '@mui/icons-material/Memory';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import SchemaIcon from '@mui/icons-material/Schema';
 import SettingsIcon from '@mui/icons-material/Settings';
+import SpeedIcon from '@mui/icons-material/Speed';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 
@@ -45,12 +47,14 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'Govern',
     items: [
       { label: 'Approvals', href: '/approvals', icon: AssignmentTurnedInIcon },
+      { label: 'Runtime Ops', href: '/runtime', icon: SpeedIcon },
       { label: 'Monitoring', href: '/monitoring', icon: MonitorHeartIcon },
     ],
   },
   {
     heading: 'Knowledge',
     items: [
+      { label: 'Knowledge Studio', href: '/knowledge', icon: LibraryBooksIcon },
       { label: 'Memory', href: '/memory', icon: MemoryIcon },
       { label: 'GraphRAG', href: '/graphrag', icon: SchemaIcon },
     ],

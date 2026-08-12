@@ -45,3 +45,10 @@ class TokenPair(BaseModel):
     tokenType: str = "bearer"
     expiresIn: int
     user: UserOut
+
+
+class SSOCallbackRequest(BaseModel):
+    """Authorization code and state returned by the identity provider."""
+
+    code: str = Field(min_length=1, max_length=4000)
+    state: str = Field(min_length=1, max_length=500)

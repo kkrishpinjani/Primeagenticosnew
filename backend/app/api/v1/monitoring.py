@@ -6,13 +6,16 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import jwt
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from fastapi.responses import PlainTextResponse
 
 from app.core.deps import CurrentUser, DbSession
+from app.core.config import settings
 from app.core.security import decode_token
 from app.db.session import SessionLocal
 from app.services.event_bus import event_bus
 from app.services.metrics import metrics_sampler
+from app.services.prometheus import render_metrics
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["Monitoring"])
@@ -39,6 +42,34 @@ def snapshot(db: DbSession, user: CurrentUser) -> dict:
         "events": event_bus.recent(60),
         "history": _seed_history(db),
     }
+
+
+@router.get(
+    "/monitoring/metrics",
+    summary="Prometheus exposition",
+    response_class=PlainTextResponse,
+)
+def prometheus_metrics(db: DbSession, token: str = Query(default="")) -> PlainTextResponse:
+    """
+    Scrape endpoint in Prometheus text format.
+
+    A scraper cannot send an Authorization header, so this is guarded by a
+    shared token in the query string instead. When `METRICS_TOKEN` is unset the
+    endpoint is open — acceptable on a private network, and the setting exists
+    precisely so it can be closed when it is not.
+    """
+    expected = settings.METRICS_TOKEN
+    if expected and token != expected:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid metrics token",
+        )
+
+    return PlainTextResponse(
+        render_metrics(db),
+        # The version marker is what tells Prometheus how to parse the body.
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
 
 
 @router.get("/monitoring/events", summary="Recent events (polling fallback)")

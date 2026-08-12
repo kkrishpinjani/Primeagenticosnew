@@ -6,6 +6,7 @@ export type WorkflowStatus = 'Draft' | 'Published' | 'Archived';
 export type WorkflowEngine = 'native' | 'langgraph';
 export type RunStatus =
   | 'Running'
+  | 'Paused'
   | 'AwaitingApproval'
   | 'Completed'
   | 'Failed'
@@ -116,6 +117,30 @@ export interface Approval {
   decisionNote: string | null;
   slaDueAt: string | null;
   createdAt: string;
+}
+
+export interface WorkflowStatistics {
+  workflows: number;
+  published: number;
+  drafts: number;
+  totalRuns: number;
+  running: number;
+  paused: number;
+  awaitingApproval: number;
+  completed: number;
+  failed: number;
+  cancelled: number;
+  pendingApprovals: number;
+  successRate: number;
+  avgDurationMs: number;
+}
+
+export interface WorkflowRuntimeHealth {
+  status: string;
+  engines: Record<string, { available: boolean; error?: string }>;
+  openRuns: number;
+  maxNodeVisits: number;
+  at: string;
 }
 
 export interface ApprovalCounts {

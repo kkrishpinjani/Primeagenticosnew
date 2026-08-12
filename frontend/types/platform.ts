@@ -87,3 +87,43 @@ export interface IntegrationStatus {
   baseUrl?: string;
   detail: string;
 }
+
+/* ------------------------------------------------------------------- MCP */
+
+export type MCPTransport = 'http' | 'stdio';
+export type MCPStatus = 'Connected' | 'Disconnected' | 'Error';
+
+export interface MCPToolDescriptor {
+  name: string;
+  description: string;
+}
+
+export interface MCPServer {
+  serverId: string;
+  name: string;
+  description: string;
+  transport: MCPTransport;
+  url: string;
+  command: string;
+  /** The token itself is never returned by the API — only whether one is set. */
+  hasAuthToken: boolean;
+  status: MCPStatus;
+  lastError: string | null;
+  enabled: boolean;
+  toolCount: number;
+  discoveredTools: MCPToolDescriptor[];
+  createdBy: string;
+  createdAt: string;
+  lastSeenAt: string | null;
+}
+
+export interface MCPServerFormData {
+  name: string;
+  description: string;
+  transport: MCPTransport;
+  url: string;
+  command: string;
+  /** Write-only. Leave blank on edit to keep the stored secret unchanged. */
+  authToken: string;
+  enabled: boolean;
+}

@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, verify_password
+from app.core.tenant import scoped
 from app.models.agent import Agent, Crew, CrewMember, Tool, public_id
 from app.models.platform import ApiKey, AuditLog, MarketplaceListing
 from app.models.user import Organization, Role, User
@@ -251,7 +252,10 @@ class MarketplaceService:
 class AdminService:
     # ------------------------------------------------------------- users
     def users(self, db: Session) -> list[User]:
-        return list(db.scalars(select(User).order_by(User.created_at)))
+        # Scoped to the caller's organisation. A superuser sees every tenant,
+        # which is deliberate and recorded on the tenant context.
+        stmt = scoped(select(User).order_by(User.created_at), User)
+        return list(db.scalars(stmt))
 
     def create_user(self, db: Session, data, actor: str) -> User:
         if db.scalar(select(User).where(User.email == data.email.lower())):

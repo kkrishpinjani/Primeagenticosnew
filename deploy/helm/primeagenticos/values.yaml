@@ -1,0 +1,150 @@
+# Default values for PrimeAgenticOS.
+#
+# The stateful dependencies (MySQL, Redis, Neo4j, Qdrant) ship enabled so a
+# `helm install` produces a working cluster out of the box. In production you
+# almost certainly want managed equivalents: set `<dep>.enabled: false` and
+# point the matching `externalUrl` at your own service.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  registry: ""            # e.g. ghcr.io/acme — blank uses local/dockerhub
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+backend:
+  enabled: true
+  replicas: 2
+  image:
+    repository: primeagenticos/backend
+    tag: ""               # defaults to .Chart.AppVersion
+  service:
+    port: 8000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      # No CPU limit: throttling an LLM-bound worker mid-inference causes
+      # request timeouts that look like application faults.
+      memory: 2Gi
+  # Liveness must not depend on the database — a transient DB blip should not
+  # trigger a restart loop. Readiness does, so traffic is withheld instead.
+  livenessPath: /health
+  readinessPath: /api/v1/monitoring/metrics
+  env:
+    ENVIRONMENT: production
+    SEED_ON_STARTUP: "false"
+    LOG_LEVEL: INFO
+
+frontend:
+  enabled: true
+  replicas: 2
+  image:
+    repository: primeagenticos/frontend
+    tag: ""
+  service:
+    port: 3000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  # Baked in at build time by Next.js, so a change here needs a rebuilt image.
+  apiBaseUrl: http://localhost:8000/api/v1
+  wsBaseUrl: ws://localhost:8000/api/v1/ws
+
+# Celery workers consuming the execution queue.
+worker:
+  enabled: true
+  replicas: 2
+  concurrency: 4
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+
+ingress:
+  enabled: false
+  className: nginx
+  host: primeagenticos.local
+  tls:
+    enabled: false
+    secretName: primeagenticos-tls
+  annotations:
+    # SSE and WebSocket connections are long-lived; the default 60s proxy read
+    # timeout would sever the live event feed every minute.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+
+# --- Secrets -----------------------------------------------------------------
+# Never commit real values. Either set these at install time with --set, or
+# point `existingSecret` at a Secret you manage out of band (sealed-secrets,
+# External Secrets Operator, etc.).
+secrets:
+  existingSecret: ""
+  secretKey: "change-me-in-production"
+  metricsToken: ""
+  mysqlPassword: "prime"
+  neo4jPassword: "primeagentic"
+  oidcClientSecret: ""
+
+mysql:
+  enabled: true
+  image: mysql:8.0
+  database: primeagenticos
+  user: prime
+  storage: 10Gi
+  externalUrl: ""         # mysql+pymysql://user:pass@host:3306/db
+
+redis:
+  enabled: true
+  image: redis:7-alpine
+  storage: 2Gi
+  externalUrl: ""         # redis://host:6379/0
+
+neo4j:
+  enabled: true
+  image: neo4j:5-community
+  storage: 10Gi
+  externalUri: ""         # bolt://host:7687
+
+qdrant:
+  enabled: true
+  image: qdrant/qdrant:latest
+  storage: 10Gi
+  externalUrl: ""         # http://host:6333
+
+# Ollama needs a GPU to be useful; disabled by default so the chart installs
+# on a plain cluster. Point `externalUrl` at a hosted inference endpoint.
+ollama:
+  enabled: false
+  image: ollama/ollama:latest
+  storage: 50Gi
+  externalUrl: ""
+
+observability:
+  # Adds Prometheus scrape annotations to the backend pods.
+  prometheusAnnotations: true
+  otel:
+    enabled: false
+    endpoint: "http://otel-collector:4317"
+
+serviceAccount:
+  create: true
+  name: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 75

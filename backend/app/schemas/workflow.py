@@ -7,7 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 WorkflowStatus = Literal["Draft", "Published", "Archived"]
 WorkflowEngine = Literal["native", "langgraph"]
-RunStatus = Literal["Running", "AwaitingApproval", "Completed", "Failed", "Cancelled"]
+RunStatus = Literal[
+    "Running", "Paused", "AwaitingApproval", "Completed", "Failed", "Cancelled"
+]
 ApprovalStatus = Literal["Pending", "Approved", "Rejected", "Escalated"]
 Priority = Literal["Low", "Medium", "High", "Critical"]
 
@@ -102,6 +104,12 @@ class WorkflowRunListResponse(BaseModel):
 class ExecuteWorkflowRequest(BaseModel):
     input: str = ""
     trigger: str = "manual"
+
+
+class RunControlRequest(BaseModel):
+    """Optional operator note recorded against a pause or cancel."""
+
+    note: str = ""
 
 
 # ----------------------------------------------------------------- Approvals

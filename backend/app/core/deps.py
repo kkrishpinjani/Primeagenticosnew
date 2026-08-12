@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import decode_token
+from app.core.tenant import set_tenant, tenant_from_user
 from app.db.session import get_db
 from app.models.user import User
 
@@ -51,6 +52,11 @@ def get_current_user(
     user = db.get(User, int(user_id))
     if user is None or not user.is_active:
         raise CREDENTIALS_ERROR
+
+    # Bind the tenant here rather than in each route: every authenticated
+    # endpoint depends on this function, so no route can forget to do it.
+    # The ContextVar is request-scoped, so concurrent requests never share it.
+    set_tenant(tenant_from_user(user))
 
     return user
 
