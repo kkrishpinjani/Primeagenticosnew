@@ -2,7 +2,7 @@
 
 One place to build the LLM and to expose the platform's tools to any
 LangChain-family runtime (LangChain agents, LangGraph, DeepAgents). Tools are
-NOT reimplemented here — they delegate to the same `app.services.tools`
+NOT reimplemented here â€” they delegate to the same `app.services.tools`
 registry the native and CrewAI engines use, so behaviour is identical whichever
 engine executes them.
 """
@@ -11,7 +11,7 @@ import json
 import logging
 from typing import Any
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings

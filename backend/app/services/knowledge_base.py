@@ -16,7 +16,7 @@ import logging
 import re
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,7 +37,7 @@ TEXT_SUFFIXES = (".txt", ".md", ".markdown", ".csv", ".json", ".html", ".htm", "
 PDF_SUFFIXES = (".pdf",)
 DOCX_SUFFIXES = (".docx",)
 
-# Legacy/unsupported binaries — no parser exists for these, so they are
+# Legacy/unsupported binaries â€” no parser exists for these, so they are
 # rejected with a clear message rather than indexed as mojibake.
 UNSUPPORTED_SUFFIXES = (".doc", ".pptx", ".xlsx", ".xls", ".ppt")
 
@@ -79,7 +79,7 @@ class KnowledgeBaseService:
             name=payload.name,
             description=payload.description,
             provider=payload.provider,
-            # The embedding model, not the chat model — this is what determines
+            # The embedding model, not the chat model â€” this is what determines
             # whether a base's vectors are comparable with each other.
             embedding_model=settings.OLLAMA_EMBED_MODEL,
             vector_store=str(vector_store.health().get("provider") or "qdrant"),
@@ -221,7 +221,7 @@ class KnowledgeBaseService:
 
     @staticmethod
     def _extract_docx(filename: str, raw: bytes) -> str:
-        """Paragraphs and table cells — tables often hold the real content."""
+        """Paragraphs and table cells â€” tables often hold the real content."""
         from io import BytesIO
 
         import docx
@@ -383,7 +383,7 @@ class KnowledgeBaseService:
                 document_pk=doc.id,
                 chunk_index=index,
                 text=piece,
-                # Rough proxy — good enough to show relative chunk weight.
+                # Rough proxy â€” good enough to show relative chunk weight.
                 token_count=max(1, len(piece) // 4),
                 meta={
                     "filename": doc.filename,
@@ -430,7 +430,7 @@ class KnowledgeBaseService:
         else:
             doc.status = "Failed"
             doc.error = (
-                f"{embedded} of {len(pieces)} chunk(s) embedded. The text is stored — "
+                f"{embedded} of {len(pieces)} chunk(s) embedded. The text is stored â€” "
                 "use Reindex once the embedding model is available."
             )
         kb.status = "Ready"

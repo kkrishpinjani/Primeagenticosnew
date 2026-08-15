@@ -49,11 +49,14 @@ def create_access_token(subject: str, **claims: Any) -> str:
     )
 
 
-def create_refresh_token(subject: str) -> str:
+def create_refresh_token(subject: str, **claims: Any) -> str:
+    """Refresh tokens carry `sid` too, so a terminated session cannot be
+    revived by exchanging a refresh token that outlived it."""
     return _create_token(
         subject,
         "refresh",
         timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        **claims,
     )
 
 

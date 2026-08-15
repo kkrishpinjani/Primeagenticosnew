@@ -2,10 +2,16 @@
 
 import * as React from 'react';
 import {
+  Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Grid,
   InputAdornment,
   Skeleton,
@@ -21,8 +27,9 @@ import PageHeader from '@/components/common/PageHeader';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import AppShell from '@/components/layout/AppShell';
 import ToolCard from '@/components/tools/ToolCard';
+import { MONO_STACK } from '@/theme/theme';
 import { toolApi } from '@/services/runtimeApi';
-import type { ToolSummary } from '@/types/agent';
+import type { ToolExecuteResult, ToolSummary } from '@/types/agent';
 
 function ToolsContent() {
   const { enqueueSnackbar } = useSnackbar();
@@ -33,6 +40,12 @@ function ToolsContent() {
   const [query, setQuery] = React.useState('');
   const [category, setCategory] = React.useState('All');
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  // A toast reporting only the latency proves the call happened but not what it
+  // returned, which is the interesting half — a tool that reads the database
+  // should show the rows it read.
+  const [result, setResult] = React.useState<{ tool: ToolSummary; res: ToolExecuteResult } | null>(
+    null,
+  );
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -71,12 +84,9 @@ function ToolsContent() {
       // supplies a representative payload per tool. A generic {query: …} blob
       // fails every one of them.
       const res = await toolApi.execute(tool.toolId, {});
-      enqueueSnackbar(
-        res.success
-          ? `${tool.name} returned in ${res.durationMs} ms`
-          : `${tool.name} failed: ${res.error}`,
-        { variant: res.success ? 'success' : 'error', autoHideDuration: res.success ? 3500 : 8000 },
-      );
+      // Both outcomes open the dialog: an unconfigured tool's refusal is as
+      // worth reading as a successful result.
+      setResult({ tool, res });
       await load();
     } catch (err) {
       enqueueSnackbar(err instanceof Error ? err.message : 'Execution failed', {
@@ -194,6 +204,59 @@ function ToolsContent() {
           ))}
         </Grid>
       )}
+
+      <Dialog
+        open={result !== null}
+        onClose={() => setResult(null)}
+        maxWidth="md"
+        fullWidth
+      >
+        {result && (
+          <>
+            <DialogTitle sx={{ pb: 1 }}>
+              {result.tool.name}
+              <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary' }}>
+                {result.res.success ? 'Succeeded' : 'Failed'} in {result.res.durationMs} ms ·{' '}
+                {result.tool.category} · v{result.tool.version}
+              </Typography>
+            </DialogTitle>
+            <DialogContent dividers>
+              {result.res.success ? (
+                <Box
+                  component="pre"
+                  sx={{
+                    fontFamily: MONO_STACK,
+                    fontSize: 13,
+                    m: 0,
+                    p: 1.5,
+                    borderRadius: 1,
+                    bgcolor: 'action.hover',
+                    // Real payloads can be long or wide; scroll rather than
+                    // stretching the dialog past the viewport.
+                    maxHeight: 420,
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {typeof result.res.output === 'string'
+                    ? result.res.output
+                    : JSON.stringify(result.res.output, null, 2)}
+                </Box>
+              ) : (
+                // An unconfigured tool explains which setting it needs. That is
+                // the useful message, so it is shown in full rather than truncated.
+                <Alert severity="warning" sx={{ '& .MuiAlert-message': { width: '100%' } }}>
+                  {result.res.error || 'The tool reported a failure with no detail.'}
+                </Alert>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setResult(null)}>Close</Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
     </Stack>
   );
 }

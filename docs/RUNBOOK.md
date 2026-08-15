@@ -27,8 +27,8 @@ before escalating.
 **Local**
 
 ```bash
-# Backend
-cd backend && ./.venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
+# Backend (port 8000 comes from settings; no address argument needed)
+cd backend && ./.venv/Scripts/python.exe manage.py runserver
 
 # Frontend
 cd frontend && npm run dev

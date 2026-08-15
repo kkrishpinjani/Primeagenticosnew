@@ -17,7 +17,7 @@ Security decisions worth stating plainly:
   decorative.
 
 Login provisions a local user on first sign-in (JIT). The account carries no
-password — `hashed_password` is set to an unusable marker so the password login
+password â€” `hashed_password` is set to an unusable marker so the password login
 path can never authenticate an SSO-only identity.
 """
 
@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 
 import httpx
 import jwt
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from jwt import PyJWKClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session

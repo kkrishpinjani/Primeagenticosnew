@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi import HTTPException
+from app.core.errors import HTTPException
 
 from app.models.agent import public_id
 from app.models.runtime import RuntimeAlert

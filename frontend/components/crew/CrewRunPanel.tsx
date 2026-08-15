@@ -38,6 +38,49 @@ function useElapsed(active: boolean): number {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+// A crew brief is not an agent prompt: every member receives it, so it has to
+// give each of them something to do. These are written against the reference
+// data actually in memory (the Contoso MSA, the Globex delivery history, the
+// Net 30 and 125% liability positions) so the members quote real figures
+// instead of inventing plausible ones.
+//
+// Keyed by the member agents present, not by crew name: a crew can be renamed
+// or rebuilt from the same agents and the briefs stay relevant. `role` on a
+// crew member is the role *within the crew* ("Lead Reviewer"), which the
+// operator picks freely, so it is not a stable key.
+const BRIEFS_BY_MEMBER: Record<string, string[]> = {
+  'Contract Analyst': [
+    'Review the Contoso master services agreement. Extract the payment and termination obligations, and flag any clause that deviates from our standard positions.',
+    'Assess the Acme agreement for commercial risk. Summarise the liability position and any term that needs escalation.',
+  ],
+  'Procurement Negotiator': [
+    'Globex has asked for a three-year commitment with a minimum order value. Assess the request against their delivery history and draft our position.',
+    'A supplier is proposing Net 90 payment terms and an 8% annual uplift. Evaluate it against our benchmarks and draft a counter-offer.',
+  ],
+  'Data Quality Sentinel': [
+    'Profile the ORDERS table against our data quality standards and report any threshold that has been breached.',
+  ],
+};
+
+const GENERIC_BRIEFS = [
+  'Review the Contoso master services agreement and report the key obligations and risks.',
+];
+
+function briefsFor(crew: Crew): string[] {
+  // Deduplicated: the same agent appearing twice should not double the list.
+  const seen = new Set<string>();
+  const briefs: string[] = [];
+  for (const member of crew.members) {
+    for (const brief of BRIEFS_BY_MEMBER[member.name] ?? []) {
+      if (!seen.has(brief)) {
+        seen.add(brief);
+        briefs.push(brief);
+      }
+    }
+  }
+  return briefs.length ? briefs.slice(0, 3) : GENERIC_BRIEFS;
+}
+
 export default function CrewRunPanel({
   crew,
   running,
@@ -51,6 +94,7 @@ export default function CrewRunPanel({
 }) {
   const [brief, setBrief] = React.useState('');
   const elapsed = useElapsed(running);
+  const briefs = React.useMemo(() => briefsFor(crew), [crew]);
 
   // A local model has nothing to work with from a one-word brief, and on the
   // CrewAI engine that still costs several minutes of inference.
@@ -76,6 +120,23 @@ export default function CrewRunPanel({
         placeholder={`What should ${crew.name} accomplish?`}
         disabled={running}
       />
+
+      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: -1 }}>
+        {briefs.map((b) => (
+          <Chip
+            key={b}
+            size="small"
+            variant="outlined"
+            label={b.length > 46 ? `${b.slice(0, 46)}…` : b}
+            // The label is truncated to keep the row short; the title carries
+            // the whole brief so it can still be read before running.
+            title={b}
+            onClick={() => setBrief(b)}
+            disabled={running}
+            sx={{ cursor: 'pointer' }}
+          />
+        ))}
+      </Stack>
 
       <Button
         onClick={() => onRun(brief.trim() || 'Execute the assigned objective.')}

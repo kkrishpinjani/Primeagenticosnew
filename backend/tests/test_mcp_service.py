@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi import HTTPException
+from app.core.errors import HTTPException
 
 from app.models.agent import Tool
 from app.services import mcp_service as mcp_module

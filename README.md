@@ -6,7 +6,7 @@ memory and knowledge graphs.
 
 ```
 primeagenticos/
-├── backend/          FastAPI · SQLAlchemy 2.0 · JWT · MySQL/SQLite
+├── backend/          Django 5.1 · DRF · Channels · SQLAlchemy 2.0 · JWT · MySQL/SQLite
 ├── frontend/         Next.js 15 · MUI v7 · Framer Motion · Zustand
 └── docker-compose.yml
 ```
@@ -87,18 +87,19 @@ Live status for all of it: `GET /api/v1/llm/agent-engines`,
 `/llm/workflow-engines`, `/llm/engines`, `/llm/integrations` — also rendered in
 **Settings → Runtime & connections**.
 
-> **Dependency note.** The LangChain family installs into the main environment
-> (only pydantic moves; starlette is untouched). CrewAI cannot — it requires
-> `starlette >= 1.5` against FastAPI's `< 0.42` — so it runs in the isolated
-> sidecar described below. That split is deliberate, not accidental.
+> **Dependency note.** The LangChain family installs into the main environment.
+> CrewAI stays in the isolated sidecar described below. That split is
+> deliberate, not accidental.
 
 ### 0b. CrewAI engine (optional, isolated)
 
 Crews can run on **either** engine, chosen per crew in the Crew Designer.
 
-CrewAI cannot share the API's virtualenv — it requires `starlette >= 1.5` while
-FastAPI 0.115 pins `< 0.42`, so installing it in-place silently breaks the API.
-It therefore lives in its own environment and is driven as a subprocess:
+CrewAI runs in its own virtualenv, driven as a subprocess. The original reason
+was a hard pin conflict with FastAPI's `starlette < 0.42`, which no longer
+applies now that the API is Django; it stays isolated because CrewAI pulls a
+large transitive tree of its own and a resolver conflict there should not be
+able to take the API environment down with it:
 
 ```bash
 cd backend
@@ -125,10 +126,15 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+python manage.py runserver      # binds 127.0.0.1:8000 from settings
 ```
 
-API docs at **http://localhost:8000/docs**.
+`runserver` needs no address: `HOST`/`PORT` in `config/settings.py` are applied
+by `manage.py` when none is given, because the frontend's
+`NEXT_PUBLIC_API_BASE_URL` and `CORS_ORIGINS` both hard-code port 8000 and a
+server that drifts elsewhere breaks the UI silently.
+
+Django admin over all 26 tables at **http://localhost:8000/django-admin/**.
 
 ### 2. Frontend → http://localhost:3000
 
@@ -305,13 +311,22 @@ which continues from that node (approve) or cancels the run (reject). Because th
 position is persisted rather than held in memory, a parked run survives a server
 restart. A cyclic graph is bounded by a node-visit cap rather than hanging.
 
-**Event bus.** Publishers run in FastAPI's sync threadpool, so the bus is a
+**Event bus.** Publishers run in Django's sync request path, so the bus is a
 `deque` (atomic `append` under the GIL) rather than an asyncio queue — no
-`run_coroutine_threadsafe` juggling at every call site. Each WebSocket connection
+`run_coroutine_threadsafe` juggling at every call site. The Channels consumer
 polls for events past the sequence number it last sent. Redis pub/sub replaces
 this for multi-process deployments; `publish()` is the only signature callers
 depend on. The socket authenticates via a token query parameter, because the
 browser WebSocket API cannot set an `Authorization` header.
+
+**Why Django owns HTTP but SQLAlchemy still owns queries.** The migration off
+FastAPI moved the transport layer only. Django/DRF handles routing, auth,
+permissions, the admin and the WebSocket; the ~6,700 lines of service code kept
+their SQLAlchemy queries and their Pydantic response schemas. Reusing those
+schemas is *why* the responses are byte-identical to what the frontend was
+built against — the contract was never re-expressed by hand. Django's ORM
+models in `core/models.py` map the same tables (unmanaged) and back the admin.
+Migrating the services to the Django ORM is a separate, incremental change.
 
 ---
 

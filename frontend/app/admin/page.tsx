@@ -1,544 +1,559 @@
 'use client';
 
+/**
+ * Administration Center (Sprint 6).
+ *
+ * Thin by design: `useAdmin` owns every fetch and mutation, and each panel is
+ * a self-contained component. The page composes them into tabs rather than one
+ * long scroll — twelve datasets stacked vertically made the console unusable
+ * on anything smaller than a desktop.
+ *
+ * The MCP servers panel from the previous console is kept as its own tab; it is
+ * still the only place MCP servers are managed.
+ */
+
 import * as React from 'react';
 import {
   Alert,
-  Avatar,
+  AlertTitle,
   Box,
   Button,
   Card,
-  CardContent,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
   Grid,
-  IconButton,
-  MenuItem,
   Skeleton,
   Stack,
-  Switch,
   Tab,
   Tabs,
-  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import KeyIcon from '@mui/icons-material/VpnKey';
+import ApartmentIcon from '@mui/icons-material/Apartment';
+import HistoryIcon from '@mui/icons-material/History';
+import HubIcon from '@mui/icons-material/Hub';
+import PeopleIcon from '@mui/icons-material/PeopleAltOutlined';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import SecurityIcon from '@mui/icons-material/Security';
+import SettingsIcon from '@mui/icons-material/SettingsOutlined';
+import ShieldIcon from '@mui/icons-material/ShieldOutlined';
+import VpnKeyIcon from '@mui/icons-material/VpnKey';
 import { motion } from 'framer-motion';
-import { useSnackbar } from 'notistack';
 
+import APIKeys from '@/components/admin/APIKeys';
+import AdminTable, { Cell, HeadCell, Row } from '@/components/admin/AdminTable';
+import AuditLogs from '@/components/admin/AuditLogs';
 import MCPServersPanel from '@/components/admin/MCPServersPanel';
+import RoleManagement from '@/components/admin/RoleManagement';
+import SecurityDashboard from '@/components/admin/SecurityDashboard';
+import SystemSettings from '@/components/admin/SystemSettings';
+import UserManagement from '@/components/admin/UserManagement';
 import PageHeader from '@/components/common/PageHeader';
-import { ErrorState } from '@/components/common/StateViews';
+import PanelCard from '@/components/common/PanelCard';
+import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import AppShell from '@/components/layout/AppShell';
+import { useAdmin } from '@/hooks/useAdmin';
 import { MONO_STACK } from '@/theme/theme';
-import { adminApi } from '@/services/platformApi';
-import type { AdminOverview, AuditRow } from '@/types/platform';
 
-type TabKey = 'users' | 'roles' | 'orgs' | 'keys' | 'mcp' | 'audit';
+type TabKey = 'overview' | 'users' | 'roles' | 'keys' | 'security' | 'settings' | 'audit' | 'mcp';
 
-const OUTCOME_COLOR: Record<string, 'success' | 'error' | 'warning'> = {
-  success: 'success',
-  denied: 'error',
-  rejected: 'warning',
-};
-
-function relative(iso: string): string {
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 60) return `${mins}m ago`;
-  if (mins < 1440) return `${Math.round(mins / 60)}h ago`;
-  return `${Math.round(mins / 1440)}d ago`;
-}
-
-function Cell({ children, bold }: { children: React.ReactNode; bold?: boolean }) {
+function SummaryCard({
+  label,
+  value,
+  sub,
+  icon: Icon,
+  tone,
+  index,
+  loading,
+}: {
+  label: string;
+  value: number;
+  sub: string;
+  icon: typeof PeopleIcon;
+  tone: 'primary' | 'success' | 'warning' | 'error' | 'info';
+  index: number;
+  loading: boolean;
+}) {
   return (
-    <Box
-      component="td"
-      sx={(t) => ({
-        px: 2,
-        py: 1.25,
-        fontSize: '0.8125rem',
-        fontWeight: bold ? 650 : 400,
-        borderBottom: 1,
-        borderColor: t.vars.palette.divider,
-      })}
+    <Card
+      component={motion.div}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] }}
+      sx={{ p: 2, height: '100%', position: 'relative', overflow: 'hidden' }}
     >
-      {children}
-    </Box>
-  );
-}
-
-function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
-  return (
-    <Box sx={{ overflowX: 'auto' }}>
-      <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', minWidth: 620 }}>
-        <Box component="thead">
-          <Box component="tr">
-            {head.map((h) => (
-              <Box
-                key={h}
-                component="th"
-                sx={(t) => ({
-                  textAlign: 'left',
-                  px: 2,
-                  py: 1.25,
-                  fontSize: '0.6875rem',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  color: t.vars.palette.text.disabled,
-                  borderBottom: 1,
-                  borderColor: t.vars.palette.divider,
-                })}
-              >
-                {h}
-              </Box>
-            ))}
-          </Box>
+      <Box
+        sx={(t) => ({
+          position: 'absolute',
+          inset: '0 0 auto 0',
+          height: 3,
+          background: `linear-gradient(90deg, rgba(${t.vars.palette[tone].mainChannel} / 1), rgba(${t.vars.palette[tone].mainChannel} / 0))`,
+        })}
+      />
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+          {label}
+        </Typography>
+        <Box
+          sx={(t) => ({
+            width: 32,
+            height: 32,
+            borderRadius: 1.5,
+            display: 'grid',
+            placeItems: 'center',
+            color: t.vars.palette[tone].main,
+            bgcolor: `rgba(${t.vars.palette[tone].mainChannel} / 0.1)`,
+          })}
+        >
+          <Icon sx={{ fontSize: 18 }} />
         </Box>
-        <Box component="tbody">{children}</Box>
-      </Box>
-    </Box>
+      </Stack>
+      {loading ? (
+        <Skeleton variant="text" width={60} height={40} sx={{ mt: 0.5 }} />
+      ) : (
+        <Typography variant="h4" sx={{ fontWeight: 750, mt: 0.5, letterSpacing: '-0.02em' }}>
+          {value}
+        </Typography>
+      )}
+      <Typography variant="caption" sx={{ color: 'text.disabled' }}>
+        {sub}
+      </Typography>
+    </Card>
   );
 }
 
 function AdminContent() {
-  const { enqueueSnackbar } = useSnackbar();
+  const admin = useAdmin();
+  const [tab, setTab] = React.useState<TabKey>('overview');
 
-  const [tab, setTab] = React.useState<TabKey>('users');
-  const [data, setData] = React.useState<AdminOverview | null>(null);
-  const [audit, setAudit] = React.useState<AuditRow[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const {
+    dashboard,
+    securityDashboard,
+    filteredUsers,
+    organizations,
+    tenants,
+    roles,
+    permissions,
+    apiKeys,
+    sessions,
+    loginHistory,
+    auditLogs,
+    auditResources,
+    securityEvents,
+    settings,
+    license,
+    health,
+    loading,
+    saving,
+    error,
+    degraded,
+    search,
+    setSearch,
+    refresh,
+  } = admin;
 
-  const [userOpen, setUserOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState({
-    email: '', fullName: '', password: '', role: 'viewer', jobTitle: '',
-  });
-  const [keyOpen, setKeyOpen] = React.useState(false);
-  const [keyName, setKeyName] = React.useState('');
-  const [issued, setIssued] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [overview, log] = await Promise.all([adminApi.overview(), adminApi.audit()]);
-      setData(overview);
-      setAudit(log);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load administration data');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  const toggleActive = async (id: number, isActive: boolean) => {
-    try {
-      await adminApi.updateUser(id, { isActive });
-      enqueueSnackbar(isActive ? 'User activated' : 'User deactivated', { variant: 'info' });
-      await load();
-    } catch (err) {
-      enqueueSnackbar(err instanceof Error ? err.message : 'Update failed', { variant: 'error' });
-    }
-  };
-
-  const changeRole = async (id: number, role: string) => {
-    try {
-      await adminApi.updateUser(id, { role });
-      enqueueSnackbar('Role updated', { variant: 'success' });
-      await load();
-    } catch (err) {
-      enqueueSnackbar(err instanceof Error ? err.message : 'Update failed', { variant: 'error' });
-    }
-  };
-
-  const createUser = async () => {
-    setBusy(true);
-    try {
-      await adminApi.createUser(draft);
-      enqueueSnackbar(`${draft.fullName} created`, { variant: 'success' });
-      setUserOpen(false);
-      setDraft({ email: '', fullName: '', password: '', role: 'viewer', jobTitle: '' });
-      await load();
-    } catch (err) {
-      enqueueSnackbar(err instanceof Error ? err.message : 'Could not create user', {
-        variant: 'error',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const createKey = async () => {
-    setBusy(true);
-    try {
-      const res = await adminApi.createKey(keyName, ['read', 'write']);
-      setIssued(res.secret);
-      setKeyName('');
-      await load();
-    } catch (err) {
-      enqueueSnackbar(err instanceof Error ? err.message : 'Could not issue key', {
-        variant: 'error',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const revoke = async (keyId: string) => {
-    try {
-      await adminApi.revokeKey(keyId);
-      enqueueSnackbar('Key revoked', { variant: 'info' });
-      await load();
-    } catch (err) {
-      enqueueSnackbar(err instanceof Error ? err.message : 'Revoke failed', { variant: 'error' });
-    }
-  };
-
-  if (error) {
+  // Only a total failure blanks the page; a single failed panel is reported
+  // inline so the rest of the console stays usable.
+  if (error && !loading) {
     return (
       <Card>
-        <CardContent>
-          <ErrorState description={error} onRetry={load} />
-        </CardContent>
+        <Box sx={{ p: 2 }}>
+          <ErrorState description={error} onRetry={() => void refresh()} />
+        </Box>
       </Card>
     );
   }
 
-  const stats = data?.stats ?? {};
+  const openEvents = securityEvents.filter((e) => !e.acknowledged).length;
 
   return (
     <Stack spacing={3}>
       <PageHeader
-        title="Administration"
-        subtitle="Users, roles, organisations, API keys and the audit trail"
+        title="Administration Center"
+        subtitle="Identity, access control, credentials, configuration and security governance"
         actions={
-          <Stack direction="row" spacing={1.5}>
-            <Button variant="outlined" startIcon={<KeyIcon />} onClick={() => setKeyOpen(true)}>
-              New API key
-            </Button>
-            <Button startIcon={<AddIcon />} onClick={() => setUserOpen(true)}>
-              New user
+          <Stack direction="row" spacing={1.5} alignItems="center">
+            {license && (
+              <Tooltip
+                title={`${license.usedUsers}/${license.maxUsers} users · ${license.usedAgents}/${license.maxAgents} agents · ${license.usedWorkflows}/${license.maxWorkflows} workflows`}
+              >
+                <Chip
+                  size="small"
+                  color={license.active ? 'primary' : 'error'}
+                  variant="outlined"
+                  label={`${license.edition} licence`}
+                />
+              </Tooltip>
+            )}
+            <Button
+              variant="outlined"
+              startIcon={<RefreshIcon />}
+              disabled={loading || saving}
+              onClick={() => void refresh()}
+            >
+              Refresh
             </Button>
           </Stack>
         }
       />
 
-      <Grid container spacing={2.5}>
+      {degraded.length > 0 && (
+        <Alert severity="warning">
+          <AlertTitle>Some panels could not load</AlertTitle>
+          {degraded.join(', ')} did not respond. Everything else on this page is current — use
+          Refresh to try again.
+        </Alert>
+      )}
+
+      {/* Quick actions — the jobs an administrator arrives here to do. */}
+      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
         {[
-          { label: 'Users', value: stats.users, sub: `${stats.activeUsers ?? 0} active` },
-          { label: 'Roles', value: stats.roles, sub: 'permission sets' },
-          { label: 'Organisations', value: stats.organizations, sub: 'tenants' },
-          { label: 'API keys', value: stats.apiKeys, sub: 'active' },
-          { label: 'Audit events', value: stats.auditEvents, sub: 'recorded' },
-        ].map((s, i) => (
-          <Grid key={s.label} size={{ xs: 6, sm: 4, lg: 2.4 }}>
-            <Card
-              component={motion.div}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: i * 0.05 }}
-            >
-              <CardContent sx={{ p: 2 }}>
-                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                  {s.label}
-                </Typography>
-                <Typography variant="h5" sx={{ fontWeight: 750, mt: 0.5 }}>
-                  {loading ? '—' : (s.value ?? 0)}
-                </Typography>
-                <Typography variant="caption" sx={{ color: 'text.disabled' }}>
-                  {s.sub}
-                </Typography>
-              </CardContent>
-            </Card>
+          { label: 'Manage users', icon: <PeopleIcon fontSize="small" />, to: 'users' as TabKey },
+          { label: 'Roles & permissions', icon: <ShieldIcon fontSize="small" />, to: 'roles' as TabKey },
+          { label: 'Issue an API key', icon: <VpnKeyIcon fontSize="small" />, to: 'keys' as TabKey },
+          { label: 'Review security', icon: <SecurityIcon fontSize="small" />, to: 'security' as TabKey },
+          { label: 'Platform settings', icon: <SettingsIcon fontSize="small" />, to: 'settings' as TabKey },
+          { label: 'Audit trail', icon: <HistoryIcon fontSize="small" />, to: 'audit' as TabKey },
+        ].map((action) => (
+          <Button
+            key={action.label}
+            size="small"
+            variant="outlined"
+            startIcon={action.icon}
+            onClick={() => setTab(action.to)}
+          >
+            {action.label}
+          </Button>
+        ))}
+      </Stack>
+
+      {/* Summary */}
+      <Grid container spacing={2}>
+        {[
+          {
+            label: 'Users',
+            value: dashboard?.users ?? 0,
+            sub: `${dashboard?.activeUsers ?? 0} active`,
+            icon: PeopleIcon,
+            tone: 'primary' as const,
+          },
+          {
+            label: 'Organisations',
+            value: dashboard?.organizations ?? 0,
+            sub: `${dashboard?.tenants ?? 0} tenant${dashboard?.tenants === 1 ? '' : 's'}`,
+            icon: ApartmentIcon,
+            tone: 'info' as const,
+          },
+          {
+            label: 'API keys',
+            value: dashboard?.apiKeys ?? 0,
+            sub: `${securityDashboard?.expiringKeys ?? 0} expiring soon`,
+            icon: VpnKeyIcon,
+            tone: 'warning' as const,
+          },
+          {
+            label: 'Active sessions',
+            value: dashboard?.activeSessions ?? 0,
+            sub: `${securityDashboard?.failedLogins24h ?? 0} failed logins (24h)`,
+            icon: SecurityIcon,
+            tone: 'success' as const,
+          },
+          {
+            label: 'Open alerts',
+            value: openEvents,
+            sub: `${dashboard?.auditEvents ?? 0} audit events`,
+            icon: ShieldIcon,
+            tone: 'error' as const,
+          },
+        ].map((card, index) => (
+          <Grid key={card.label} size={{ xs: 6, sm: 4, lg: 2.4 }}>
+            <SummaryCard {...card} index={index} loading={loading} />
           </Grid>
         ))}
       </Grid>
 
       <Card>
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" sx={{ px: 1 }}>
-          <Tab value="users" label="Users" />
-          <Tab value="roles" label="Roles & permissions" />
-          <Tab value="orgs" label="Organisations" />
-          <Tab value="keys" label="API keys" />
-          <Tab value="mcp" label="MCP servers" />
-          <Tab value="audit" label="Audit log" />
+        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1 }}>
+          <Tab value="overview" icon={<ApartmentIcon />} iconPosition="start" label="Overview" />
+          <Tab value="users" icon={<PeopleIcon />} iconPosition="start" label="Users" />
+          <Tab value="roles" icon={<ShieldIcon />} iconPosition="start" label="Roles & permissions" />
+          <Tab value="keys" icon={<VpnKeyIcon />} iconPosition="start" label="API keys" />
+          <Tab value="security" icon={<SecurityIcon />} iconPosition="start" label="Security" />
+          <Tab value="settings" icon={<SettingsIcon />} iconPosition="start" label="Settings" />
+          <Tab value="audit" icon={<HistoryIcon />} iconPosition="start" label="Audit log" />
+          <Tab value="mcp" icon={<HubIcon />} iconPosition="start" label="MCP servers" />
         </Tabs>
         <Divider />
-
-        {loading ? (
-          <Box sx={{ p: 2 }}>
-            <Skeleton variant="rounded" height={320} />
-          </Box>
-        ) : (
-          <>
-            {tab === 'users' && (
-              <Table head={['User', 'Role', 'Organisation', 'Last login', 'Active']}>
-                {data!.users.map((u) => (
-                  <Box component="tr" key={u.id}>
-                    <Cell>
-                      <Stack direction="row" spacing={1.5} alignItems="center">
-                        <Avatar sx={{ width: 32, height: 32, fontSize: '0.75rem',
-                                      background: 'linear-gradient(135deg,#6366F1,#8B5CF6)' }}>
-                          {u.fullName.slice(0, 2).toUpperCase()}
-                        </Avatar>
-                        <Box>
-                          {/* component="span": a Chip is a <div> and body2
-                              would otherwise wrap it in a <p>. */}
-                          <Stack direction="row" spacing={1} alignItems="center">
-                            <Typography component="span" variant="body2" sx={{ fontWeight: 650 }}>
-                              {u.fullName}
+        <Box sx={{ p: { xs: 1.5, md: 2.5 } }}>
+          {tab === 'overview' && (
+            <Grid container spacing={2.5}>
+              <Grid size={{ xs: 12, lg: 6 }}>
+                <PanelCard
+                  title="Organisations"
+                  subtitle={`${organizations.length} organisation${organizations.length === 1 ? '' : 's'}`}
+                  flush
+                >
+                  {loading ? (
+                    <Skeleton variant="rounded" height={200} />
+                  ) : organizations.length === 0 ? (
+                    <EmptyState title="No organisations" description="None have been created yet." dense />
+                  ) : (
+                    <AdminTable
+                      minWidth={480}
+                      head={
+                        <>
+                          <HeadCell>Organisation</HeadCell>
+                          <HeadCell>Slug</HeadCell>
+                          <HeadCell>Plan</HeadCell>
+                          <HeadCell align="right">Users</HeadCell>
+                        </>
+                      }
+                    >
+                      {organizations.map((org) => (
+                        <Row key={org.organizationId}>
+                          <Cell bold>{org.name}</Cell>
+                          <Cell>
+                            <Typography variant="caption" sx={{ fontFamily: MONO_STACK }}>
+                              {org.organizationId}
                             </Typography>
-                            {u.isSuperuser && (
-                              <Chip size="small" label="superuser" sx={{ height: 17 }} />
-                            )}
-                          </Stack>
-                          <Typography variant="caption" sx={{ color: 'text.disabled' }}>
-                            {u.email}
-                          </Typography>
-                        </Box>
-                      </Stack>
-                    </Cell>
-                    <Cell>
-                      <TextField
-                        select
-                        size="small"
-                        value={u.role}
-                        onChange={(e) => changeRole(u.id, e.target.value)}
-                        sx={{ minWidth: 120 }}
-                      >
-                        {data!.roles.map((r) => (
-                          <MenuItem key={r.name} value={r.name}>
-                            {r.label}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                    </Cell>
-                    <Cell>{u.organizationName ?? '—'}</Cell>
-                    <Cell>{u.lastLoginAt ? relative(u.lastLoginAt) : 'never'}</Cell>
-                    <Cell>
-                      <Tooltip title={u.isSuperuser ? 'A superuser cannot be deactivated' : ''}>
-                        <span>
-                          <Switch
-                            size="small"
-                            checked={u.isActive}
-                            disabled={u.isSuperuser}
-                            onChange={(e) => toggleActive(u.id, e.target.checked)}
-                          />
-                        </span>
-                      </Tooltip>
-                    </Cell>
-                  </Box>
-                ))}
-              </Table>
-            )}
+                          </Cell>
+                          <Cell>
+                            <Chip size="small" variant="outlined" color="primary" label={org.plan} />
+                          </Cell>
+                          <Cell align="right">{org.userCount}</Cell>
+                        </Row>
+                      ))}
+                    </AdminTable>
+                  )}
+                </PanelCard>
+              </Grid>
 
-            {tab === 'roles' && (
-              <Table head={['Role', 'Description', 'Users']}>
-                {data!.roles.map((r) => (
-                  <Box component="tr" key={r.id}>
-                    <Cell bold>{r.label}</Cell>
-                    <Cell>{r.description ?? '—'}</Cell>
-                    <Cell>
-                      <Chip size="small" label={r.userCount} />
-                    </Cell>
-                  </Box>
-                ))}
-              </Table>
-            )}
+              <Grid size={{ xs: 12, lg: 6 }}>
+                <PanelCard
+                  title="Tenants"
+                  subtitle="Isolation boundaries and their consumption"
+                  flush
+                >
+                  {loading ? (
+                    <Skeleton variant="rounded" height={200} />
+                  ) : tenants.length === 0 ? (
+                    <EmptyState
+                      title="No tenants"
+                      description="Organisations are not grouped into a tenant yet."
+                      dense
+                    />
+                  ) : (
+                    <AdminTable
+                      minWidth={520}
+                      head={
+                        <>
+                          <HeadCell>Tenant</HeadCell>
+                          <HeadCell>Plan</HeadCell>
+                          <HeadCell align="right">Users</HeadCell>
+                          <HeadCell align="right">Workflows</HeadCell>
+                          <HeadCell align="right">Storage</HeadCell>
+                        </>
+                      }
+                    >
+                      {tenants.map((tenant) => (
+                        <Row key={tenant.tenantId}>
+                          <Cell bold>
+                            <Stack>
+                              {tenant.name}
+                              <Typography variant="caption" sx={{ color: 'text.disabled' }}>
+                                {tenant.active ? 'active' : 'inactive'}
+                              </Typography>
+                            </Stack>
+                          </Cell>
+                          <Cell>
+                            <Chip size="small" color="primary" variant="outlined" label={tenant.plan} />
+                          </Cell>
+                          <Cell align="right">{tenant.userCount}</Cell>
+                          <Cell align="right">{tenant.workflowCount}</Cell>
+                          <Cell align="right" nowrap>
+                            {tenant.storageUsedGB.toFixed(2)} GB
+                          </Cell>
+                        </Row>
+                      ))}
+                    </AdminTable>
+                  )}
+                </PanelCard>
+              </Grid>
 
-            {tab === 'orgs' && (
-              <Table head={['Organisation', 'Slug', 'Plan', 'Users', 'Created']}>
-                {data!.organizations.map((o) => (
-                  <Box component="tr" key={o.id}>
-                    <Cell bold>{o.name}</Cell>
-                    <Cell>
-                      <Typography variant="caption" sx={{ fontFamily: MONO_STACK }}>
-                        {o.slug}
-                      </Typography>
-                    </Cell>
-                    <Cell>
-                      <Chip size="small" color="primary" variant="outlined" label={o.plan} />
-                    </Cell>
-                    <Cell>{o.userCount}</Cell>
-                    <Cell>{new Date(o.createdAt).toLocaleDateString()}</Cell>
-                  </Box>
-                ))}
-              </Table>
-            )}
-
-            {tab === 'keys' && (
-              <>
-                {data!.apiKeys.length === 0 ? (
-                  <Box sx={{ p: 3 }}>
-                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                      No API keys issued yet.
-                    </Typography>
-                  </Box>
-                ) : (
-                  <Table head={['Name', 'Key', 'Scopes', 'Last used', 'Status']}>
-                    {data!.apiKeys.map((k) => (
-                      <Box component="tr" key={k.keyId}>
-                        <Cell bold>{k.name}</Cell>
-                        <Cell>
-                          <Typography variant="caption" sx={{ fontFamily: MONO_STACK }}>
-                            {k.prefix}…
-                          </Typography>
-                        </Cell>
-                        <Cell>
-                          {k.scopes.map((s) => (
-                            <Chip key={s} size="small" label={s} sx={{ mr: 0.5 }} />
-                          ))}
-                        </Cell>
-                        <Cell>{k.lastUsedAt ? relative(k.lastUsedAt) : 'never'}</Cell>
-                        <Cell>
-                          {k.revoked ? (
-                            <Chip size="small" color="error" label="revoked" />
-                          ) : (
-                            <Button size="small" color="error" variant="outlined"
-                                    onClick={() => revoke(k.keyId)}>
-                              Revoke
-                            </Button>
-                          )}
-                        </Cell>
-                      </Box>
-                    ))}
-                  </Table>
-                )}
-              </>
-            )}
-
-            {tab === 'mcp' && <MCPServersPanel />}
-
-            {tab === 'audit' && (
-              <Table head={['When', 'Actor', 'Action', 'Target', 'Outcome']}>
-                {audit.map((a) => (
-                  <Box component="tr" key={a.eventId}>
-                    <Cell>{relative(a.createdAt)}</Cell>
-                    <Cell bold>{a.actor}</Cell>
-                    <Cell>
-                      <Typography variant="caption" sx={{ fontFamily: MONO_STACK }}>
-                        {a.action}
-                      </Typography>
-                      {a.detail && (
-                        <Typography variant="caption" sx={{ display: 'block', color: 'text.disabled' }}>
-                          {a.detail}
-                        </Typography>
-                      )}
-                    </Cell>
-                    <Cell>{a.target || '—'}</Cell>
-                    <Cell>
+              <Grid size={{ xs: 12 }}>
+                <PanelCard
+                  title="Platform Health"
+                  subtitle="Administration subsystems, checked on each read"
+                  action={
+                    health && (
                       <Chip
                         size="small"
-                        color={OUTCOME_COLOR[a.outcome] ?? 'default'}
-                        label={a.outcome}
+                        color={
+                          health.status === 'ok'
+                            ? 'success'
+                            : health.status === 'degraded'
+                              ? 'warning'
+                              : 'error'
+                        }
+                        label={health.status}
                       />
-                    </Cell>
-                  </Box>
-                ))}
-              </Table>
-            )}
-          </>
-        )}
+                    )
+                  }
+                >
+                  {loading ? (
+                    <Skeleton variant="rounded" height={90} />
+                  ) : !health ? (
+                    <EmptyState
+                      title="Health unavailable"
+                      description="The health endpoint did not respond."
+                      dense
+                    />
+                  ) : (
+                    <Grid container spacing={1.5}>
+                      {health.checks.map((check) => (
+                        <Grid key={check.component} size={{ xs: 12, sm: 6, lg: 4 }}>
+                          <Stack
+                            direction="row"
+                            spacing={1.25}
+                            alignItems="center"
+                            sx={(t) => ({
+                              px: 1.5,
+                              py: 1.25,
+                              borderRadius: 2,
+                              border: 1,
+                              borderColor: t.vars.palette.divider,
+                            })}
+                          >
+                            <Box
+                              sx={(t) => ({
+                                width: 8,
+                                height: 8,
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                bgcolor:
+                                  check.status === 'ok'
+                                    ? t.vars.palette.success.main
+                                    : check.status === 'degraded'
+                                      ? t.vars.palette.warning.main
+                                      : check.status === 'error'
+                                        ? t.vars.palette.error.main
+                                        : t.vars.palette.text.disabled,
+                              })}
+                            />
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography
+                                variant="body2"
+                                sx={{ fontWeight: 650, textTransform: 'capitalize' }}
+                              >
+                                {check.component}
+                              </Typography>
+                              <Typography
+                                variant="caption"
+                                sx={{ color: 'text.disabled', wordBreak: 'break-word' }}
+                              >
+                                {check.detail}
+                              </Typography>
+                            </Box>
+                          </Stack>
+                        </Grid>
+                      ))}
+                    </Grid>
+                  )}
+                </PanelCard>
+              </Grid>
+
+              <Grid size={{ xs: 12 }}>
+                <SecurityDashboard
+                  dashboard={securityDashboard}
+                  events={securityEvents.slice(0, 5)}
+                  sessions={sessions.filter((s) => s.active)}
+                  loading={loading}
+                  saving={saving}
+                  onAcknowledge={admin.acknowledgeSecurityEvent}
+                  onTerminateSession={admin.terminateSession}
+                />
+              </Grid>
+            </Grid>
+          )}
+
+          {tab === 'users' && (
+            <UserManagement
+              users={filteredUsers}
+              roles={roles}
+              organizations={organizations}
+              loading={loading}
+              saving={saving}
+              search={search}
+              onSearch={setSearch}
+              onCreate={admin.createUser}
+              onUpdate={admin.updateUser}
+              onDelete={admin.deleteUser}
+              onSetStatus={admin.setUserStatus}
+              onResetPassword={admin.resetPassword}
+              onBulk={admin.bulkUsers}
+            />
+          )}
+
+          {tab === 'roles' && (
+            <RoleManagement
+              roles={roles}
+              permissions={permissions}
+              loading={loading}
+              saving={saving}
+              onCreate={admin.createRole}
+              onUpdate={admin.updateRole}
+              onDelete={admin.deleteRole}
+              onSetPermissions={admin.setRolePermissions}
+            />
+          )}
+
+          {tab === 'keys' && (
+            <APIKeys
+              apiKeys={apiKeys}
+              loading={loading}
+              saving={saving}
+              onCreate={admin.createApiKey}
+              onRotate={admin.rotateApiKey}
+              onRevoke={admin.revokeApiKey}
+              onSetExpiry={admin.setApiKeyExpiry}
+            />
+          )}
+
+          {tab === 'security' && (
+            <SecurityDashboard
+              dashboard={securityDashboard}
+              events={securityEvents}
+              sessions={sessions}
+              loading={loading}
+              saving={saving}
+              onAcknowledge={admin.acknowledgeSecurityEvent}
+              onTerminateSession={admin.terminateSession}
+            />
+          )}
+
+          {tab === 'settings' && (
+            <SystemSettings
+              settings={settings}
+              loading={loading}
+              saving={saving}
+              onUpdate={admin.updateSetting}
+            />
+          )}
+
+          {tab === 'audit' && (
+            <AuditLogs
+              logs={auditLogs}
+              resources={auditResources}
+              loginHistory={loginHistory}
+              loading={loading}
+              onQuery={admin.queryAudit}
+              onExport={admin.exportAudit}
+            />
+          )}
+
+          {tab === 'mcp' && <MCPServersPanel />}
+        </Box>
       </Card>
-
-      {/* New user */}
-      <Dialog open={userOpen} onClose={busy ? undefined : () => setUserOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle component="div">
-          <Typography variant="h6">Create user</Typography>
-        </DialogTitle>
-        <Divider />
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <TextField label="Full name" value={draft.fullName}
-                       onChange={(e) => setDraft((d) => ({ ...d, fullName: e.target.value }))} autoFocus />
-            <TextField label="Email" type="email" value={draft.email}
-                       onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))} />
-            <TextField label="Job title" value={draft.jobTitle}
-                       onChange={(e) => setDraft((d) => ({ ...d, jobTitle: e.target.value }))} />
-            <TextField label="Password" type="password" value={draft.password}
-                       helperText="Minimum 8 characters"
-                       onChange={(e) => setDraft((d) => ({ ...d, password: e.target.value }))} />
-            <TextField select label="Role" value={draft.role}
-                       onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value }))}>
-              {(data?.roles ?? []).map((r) => (
-                <MenuItem key={r.name} value={r.name}>{r.label}</MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-        </DialogContent>
-        <Divider />
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button variant="text" onClick={() => setUserOpen(false)} disabled={busy}>Cancel</Button>
-          <Button onClick={createUser}
-                  disabled={busy || draft.password.length < 8 || !draft.email || draft.fullName.length < 2}>
-            Create user
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* New API key */}
-      <Dialog open={keyOpen} onClose={busy ? undefined : () => { setKeyOpen(false); setIssued(null); }}
-              maxWidth="sm" fullWidth>
-        <DialogTitle component="div">
-          <Typography variant="h6">{issued ? 'Copy your key now' : 'Issue an API key'}</Typography>
-        </DialogTitle>
-        <Divider />
-        <DialogContent>
-          {issued ? (
-            <Stack spacing={2} sx={{ pt: 1 }}>
-              <Alert severity="warning">
-                This is the only time the key is shown. Only its hash is stored — it cannot be
-                retrieved again.
-              </Alert>
-              <Box
-                sx={(t) => ({
-                  p: 1.5, borderRadius: 2, border: 1, borderColor: t.vars.palette.divider,
-                  bgcolor: t.vars.palette.agentic.surfaceHover, fontFamily: MONO_STACK,
-                  fontSize: '0.8125rem', wordBreak: 'break-all',
-                  display: 'flex', alignItems: 'center', gap: 1,
-                })}
-              >
-                <Box sx={{ flex: 1 }}>{issued}</Box>
-                <IconButton size="small" onClick={() => {
-                  navigator.clipboard.writeText(issued);
-                  enqueueSnackbar('Copied', { variant: 'success' });
-                }}>
-                  <ContentCopyIcon fontSize="small" />
-                </IconButton>
-              </Box>
-            </Stack>
-          ) : (
-            <TextField fullWidth label="Key name" value={keyName} autoFocus sx={{ mt: 1 }}
-                       placeholder="e.g. ci-pipeline"
-                       onChange={(e) => setKeyName(e.target.value)} />
-          )}
-        </DialogContent>
-        <Divider />
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          {issued ? (
-            <Button onClick={() => { setKeyOpen(false); setIssued(null); }}>Done</Button>
-          ) : (
-            <>
-              <Button variant="text" onClick={() => setKeyOpen(false)} disabled={busy}>Cancel</Button>
-              <Button onClick={createKey} disabled={busy || keyName.trim().length < 2}>
-                Issue key
-              </Button>
-            </>
-          )}
-        </DialogActions>
-      </Dialog>
     </Stack>
   );
 }

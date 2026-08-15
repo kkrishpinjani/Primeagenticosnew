@@ -1,7 +1,7 @@
 """Workflow executor: graph traversal, approval gates and runtime controls."""
 
 import pytest
-from fastapi import HTTPException
+from app.core.errors import HTTPException
 
 from app.models.workflow import Approval, WorkflowRun
 from app.services.workflow_executor import MAX_NODE_VISITS, workflow_executor

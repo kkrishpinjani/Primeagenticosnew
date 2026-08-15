@@ -1,7 +1,7 @@
 """Chatflows: grounded question answering over the knowledge base.
 
-A chatflow is a saved retrieval configuration — which base to search, how many
-chunks to pull, whether to fuse a keyword pass — bound to an LLM. Executing one
+A chatflow is a saved retrieval configuration â€” which base to search, how many
+chunks to pull, whether to fuse a keyword pass â€” bound to an LLM. Executing one
 retrieves context, builds a grounded prompt, and returns the answer together
 with the exact chunks that informed it.
 
@@ -13,7 +13,7 @@ import logging
 import time
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

@@ -1,0 +1,23 @@
+# Virtualenvs hold Windows-built binaries that are useless (and 1.1GB) in a
+# linux image; the image installs from requirements.txt instead.
+.venv/
+.venv-crewai/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Secrets stay out of the image. settings.py reads real environment variables
+# first (os.environ.setdefault), so compose-supplied config still wins.
+.env
+.env.*
+!.env.example
+
+# Local state that must not be baked into a shared image.
+langgraph_checkpoints.sqlite
+db.sqlite3
+*.log
+
+.pytest_cache/
+tests/
+htmlcov/
+.coverage

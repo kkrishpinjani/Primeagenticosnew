@@ -103,6 +103,8 @@ def init_db() -> None:
     # Import for the side effect of registering every model on Base.metadata,
     # otherwise create_all only sees whatever happens to have been imported.
     import app.models  # noqa: F401
+    from app.db.seed_admin import seed_admin
+    from app.db.seed_integration import seed_integration
     from app.db.seed_knowledge import seed_knowledge
     from app.db.seed_orchestration import seed_orchestration
     from app.db.seed_platform import seed_platform
@@ -117,12 +119,18 @@ def init_db() -> None:
 
     with SessionLocal() as db:
         seed(db)
+        # After `seed`: grants attach to the roles it creates, and the default
+        # tenant adopts the organisations it creates.
+        seed_admin(db)
         seed_runtime(db)
         # Depends on runtime seed: workflow nodes reference agent/crew/tool ids.
         seed_orchestration(db)
         # Embeds each memory as it is written, so needs the model server up.
         seed_knowledge(db)
         seed_platform(db)
+        # After `seed_platform`: both write marketplace listings, and this one
+        # adds the Sprint 7 asset types alongside the original four kinds.
+        seed_integration(db)
 
 
 if __name__ == "__main__":

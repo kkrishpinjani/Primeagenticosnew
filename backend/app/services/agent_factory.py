@@ -11,7 +11,7 @@ import json
 import logging
 import time
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -145,6 +145,58 @@ class AgentFactory:
             parts.append("Relevant prior context may be supplied to you; use it when present.")
         return "\n".join(parts)
 
+    # Enough to ground an answer without crowding out the question itself.
+    RECALL_LIMIT = 4
+
+    def _recall(self, db: Session, query: str) -> str:
+        """Retrieve the memories most relevant to this request.
+
+        `memory_enabled` previously only changed a sentence in the system
+        prompt — nothing ever supplied the context that sentence promised, so
+        an agent could only reach memory if the model chose to call the Vector
+        Search tool. Smaller models frequently do not, and the agent then
+        answers from general knowledge while the stored policy sits unused.
+
+        Hybrid search because the useful hits are things like 'Net 30',
+        'clause 7.2' and 'FIN-014' — exact tokens a pure vector search blurs.
+        """
+        # Imported here, as the engines are: memory_service pulls in the vector
+        # store and embedding client, which should not load for an agent that
+        # never recalls.
+        from app.services.memory_service import memory_service
+
+        try:
+            hits = memory_service.search(db, query, limit=self.RECALL_LIMIT, hybrid=True)
+        except Exception:  # noqa: BLE001 - recall is an enhancement, never fatal
+            log.warning("Memory recall failed; continuing without context", exc_info=True)
+            return ""
+
+        lines = [
+            f"- {(hit['entry'].content or '').strip()}"
+            for hit in hits
+            if (hit.get("entry") is not None and (hit["entry"].content or "").strip())
+        ]
+        if not lines:
+            return ""
+
+        # The instruction is this blunt on purpose. A softer "treat as
+        # authoritative" was not enough: asked for "our standard liability cap"
+        # with a retrieved line reading "the standard position is 125%", both
+        # models still answered 100% — the textbook figure — because a general
+        # commercial prior outweighed the context. Naming that failure directly
+        # is what stops it.
+        return (
+            "ORGANISATION MEMORY — retrieved for this request.\n"
+            "This is the only valid source for internal policy figures, "
+            "thresholds, standard positions and clause terms. When the question "
+            "asks about 'our' policy, standard, position or threshold, quote the "
+            "number exactly as written below. Do NOT substitute a figure from "
+            "general commercial knowledge even if it looks more typical — if the "
+            "context says 125%, the answer is 125%, not 100%. If the context "
+            "does not cover the question, say so instead of guessing.\n\n"
+            + "\n".join(lines)
+        )
+
     def _persist_run(
         self, db: Session, agent: Agent, request: AgentExecutionRequest, outcome
     ) -> AgentExecutionResult:
@@ -181,7 +233,7 @@ class AgentFactory:
         return outcome
 
     def _offered_tools(self, agent: Agent) -> tuple[list[dict], dict[str, str]]:
-        """Function schemas for the model, plus key → catalogue-name mapping."""
+        """Function schemas for the model, plus key â†’ catalogue-name mapping."""
         schemas: list[dict] = []
         by_key: dict[str, str] = {}
         for tool in agent.tools:
@@ -224,8 +276,16 @@ class AgentFactory:
 
         messages: list[dict] = [
             {"role": "system", "content": self._system_prompt(agent)},
-            {"role": "user", "content": request.input},
         ]
+
+        # The request may override the agent's own setting for a single run.
+        use_memory = agent.memory_enabled if request.memory is None else request.memory
+        if use_memory:
+            context = self._recall(db, request.input)
+            if context:
+                messages.append({"role": "system", "content": context})
+
+        messages.append({"role": "user", "content": request.input})
 
         trace: list[ToolCallTrace] = []
         prompt_tokens = completion_tokens = 0
@@ -312,7 +372,7 @@ class AgentFactory:
                 error = error or "Empty model response"
 
         except HTTPException as exc:
-            # Provider unavailable — report it honestly rather than inventing output.
+            # Provider unavailable â€” report it honestly rather than inventing output.
             output = ""
             success = False
             error = str(exc.detail)

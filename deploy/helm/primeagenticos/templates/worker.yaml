@@ -3,7 +3,7 @@
 Celery workers.
 
 They run the same image as the API — the task code lives in the application
-package — but with the Celery entrypoint instead of uvicorn, and no Service
+package — but with the Celery entrypoint instead of daphne, and no Service
 because nothing dials a worker directly.
 */}}
 apiVersion: apps/v1

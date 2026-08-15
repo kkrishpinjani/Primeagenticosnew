@@ -3,7 +3,7 @@
 Runs a crew through the real CrewAI library. Because CrewAI's dependency tree is
 incompatible with this app's FastAPI pin (it wants starlette >= 1.5, FastAPI
 0.115 wants < 0.42), CrewAI lives in a separate virtualenv and is driven as a
-subprocess — see `crewai_runner/runner.py` for the contract.
+subprocess â€” see `crewai_runner/runner.py` for the contract.
 
 Results are normalised into the same `CrewStepResult` shape the native engine
 produces, so the UI renders both engines identically.
@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -83,14 +83,23 @@ class CrewAIEngine:
             return {"engine": "crewai", "available": False, "detail": str(exc)}
 
     # ------------------------------------------------------------ Mapping
-    def _build_spec(self, crew: Crew, brief: str) -> dict:
+    def _build_spec(self, db: Session, crew: Crew, brief: str) -> dict:
         """Translate DB rows into the runner's JSON contract."""
+        from app.services.agent_factory import agent_factory
         from app.services.llm import llm_service
 
         members = list(crew.members)
         agents: list[dict] = []
         tasks: list[dict] = []
         seen: set[str] = set()
+
+        # The sidecar is a separate process with no database session, so it
+        # cannot recall for itself. Without this a crew asked to "review the
+        # Contoso MSA" answers "provide the document text" — every member,
+        # every time — while the document sits indexed in memory. Recalled once
+        # against the brief and handed to each member, so both engines ground
+        # their answers in the same context.
+        recalled = agent_factory._recall(db, brief) if crew.shared_memory else ""
 
         for member in members:
             agent = member.agent
@@ -121,13 +130,16 @@ class CrewAIEngine:
                 description = (
                     f"{brief}\n\nYour role in this crew: {member.role}.\n"
                     "Your colleague's output is provided as context. Build on it "
-                    "from your own specialism — add, correct or challenge. Do not "
+                    "from your own specialism â€” add, correct or challenge. Do not "
                     "restate it."
                 )
                 expected = f"Your {member.role} contribution, not a rewrite of the input."
             else:
                 description = f"{brief}\n\nYour role in this crew: {member.role}."
                 expected = "A concise, complete answer addressing your role."
+
+            if recalled:
+                description = f"{recalled}\n\n---\n\n{description}"
 
             tasks.append(
                 {
@@ -165,11 +177,11 @@ class CrewAIEngine:
                 detail=self.status()["detail"],
             )
 
-        spec = self._build_spec(crew, brief)
+        spec = self._build_spec(db, crew, brief)
         if not spec["tasks"]:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Every member of this crew is disabled — nothing to run.",
+                detail="Every member of this crew is disabled â€” nothing to run.",
             )
 
         crew.status = "Running"
@@ -270,7 +282,7 @@ class CrewAIEngine:
                         agentId=member.agent.agent_id,
                         agentName=member.agent.name,
                         role=member.role,
-                        output="Step skipped — this agent is disabled.",
+                        output="Step skipped â€” this agent is disabled.",
                         durationMs=0,
                         toolCalls=0,
                         success=False,

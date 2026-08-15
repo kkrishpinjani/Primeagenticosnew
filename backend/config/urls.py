@@ -1,0 +1,276 @@
+"""URL routing.
+
+Paths mirror the FastAPI service exactly — same `/api/v1` prefix, same names —
+so the frontend's NEXT_PUBLIC_API_BASE_URL needs no change.
+
+Two ordering rules matter and are load-bearing:
+  * Literal segments are registered before `<str:…>` captures, or
+    `/workflows/statistics` would be swallowed by `/workflows/<workflow_id>`.
+  * Every route is registered with and without a trailing slash. APPEND_SLASH
+    would answer a 301, and a redirect drops the Authorization header on a
+    cross-origin request.
+"""
+
+from django.contrib import admin
+from django.urls import path
+
+from core.views import administration as admin_v2
+from core.views import agents, approvals, auth, crews, dashboard
+from core.views import integrations
+from core.views import knowledge as kb
+from core.views import llm, monitoring, platform, runtime, tools, workflows
+
+# (route, view) — order is preserved.
+API_ROUTES: list[tuple[str, object]] = [
+    # ---------------------------------------------------------------- auth
+    ("auth/login", auth.login),
+    ("auth/refresh", auth.refresh),
+    ("auth/me", auth.me),
+    ("auth/logout", auth.logout),
+    ("auth/sso/status", auth.sso_status),
+    ("auth/sso/login", auth.sso_login),
+    ("auth/sso/callback", auth.sso_callback),
+    # ------------------------------------------------------- health/system
+    ("health", dashboard.health),
+    ("system/services", dashboard.SystemServicesView.as_view()),
+    ("dashboard/overview", dashboard.DashboardOverviewView.as_view()),
+    # -------------------------------------------------------------- agents
+    ("agents", agents.AgentListView.as_view()),
+    ("agents/<str:agent_id>/clone", agents.AgentCloneView.as_view()),
+    ("agents/<str:agent_id>/enable", agents.AgentEnableView.as_view()),
+    ("agents/<str:agent_id>/disable", agents.AgentDisableView.as_view()),
+    ("agents/<str:agent_id>/execute", agents.AgentExecuteView.as_view()),
+    ("agents/<str:agent_id>/runs", agents.AgentRunsView.as_view()),
+    ("agents/<str:agent_id>/tools/<str:tool_id>", agents.AgentToolDetailView.as_view()),
+    ("agents/<str:agent_id>/tools", agents.AgentToolsView.as_view()),
+    ("agents/<str:agent_id>", agents.AgentDetailView.as_view()),
+    # --------------------------------------------------------------- tools
+    ("tools", tools.ToolListView.as_view()),
+    ("tools/<str:tool_id>/execute", tools.ToolExecuteView.as_view()),
+    ("tools/<str:tool_id>/toggle", tools.ToolToggleView.as_view()),
+    ("tools/<str:tool_id>", tools.ToolDetailView.as_view()),
+    # ---------------------------------------------------------------- crew
+    ("crew", crews.CrewListView.as_view()),
+    ("crew/<str:crew_id>/execute", crews.CrewExecuteView.as_view()),
+    ("crew/<str:crew_id>/pause", crews.CrewPauseView.as_view()),
+    ("crew/<str:crew_id>/stop", crews.CrewStopView.as_view()),
+    ("crew/<str:crew_id>", crews.CrewDetailView.as_view()),
+    # ----------------------------------------------------------- workflows
+    ("workflows", workflows.WorkflowListView.as_view()),
+    ("workflows/statistics", workflows.WorkflowStatisticsView.as_view()),
+    ("workflows/health", workflows.WorkflowHealthView.as_view()),
+    ("workflows/runs", workflows.WorkflowAllRunsView.as_view()),
+    ("workflows/runs/<str:run_id>/pause", workflows.WorkflowRunPauseView.as_view()),
+    ("workflows/runs/<str:run_id>/resume", workflows.WorkflowRunResumeView.as_view()),
+    ("workflows/runs/<str:run_id>/cancel", workflows.WorkflowRunCancelView.as_view()),
+    ("workflows/runs/<str:run_id>", workflows.WorkflowRunDetailView.as_view()),
+    ("workflows/tasks/<str:task_id>", workflows.WorkflowTaskStatusView.as_view()),
+    ("workflows/<str:workflow_id>/execute-async", workflows.WorkflowExecuteAsyncView.as_view()),
+    ("workflows/<str:workflow_id>/execute", workflows.WorkflowExecuteView.as_view()),
+    ("workflows/<str:workflow_id>/runs", workflows.WorkflowRunsForWorkflowView.as_view()),
+    ("workflows/<str:workflow_id>", workflows.WorkflowDetailView.as_view()),
+    # ----------------------------------------------------------- approvals
+    ("approvals", approvals.ApprovalListView.as_view()),
+    ("approvals/queue", approvals.ApprovalQueueView.as_view()),
+    ("approvals/<str:approval_id>/approve", approvals.ApprovalApproveView.as_view()),
+    ("approvals/<str:approval_id>/reject", approvals.ApprovalRejectView.as_view()),
+    ("approvals/<str:approval_id>/escalate", approvals.ApprovalEscalateView.as_view()),
+    ("approvals/<str:approval_id>", approvals.ApprovalDetailView.as_view()),
+    # --------------------------------------------------------------- llm
+    ("llm/health", llm.LlmHealthView.as_view()),
+    ("llm/agent-engines", llm.AgentEnginesView.as_view()),
+    ("llm/workflow-engines", llm.WorkflowEnginesView.as_view()),
+    ("llm/engines", llm.CrewEnginesView.as_view()),
+    ("llm/integrations", llm.IntegrationsView.as_view()),
+    ("llm/models", llm.ModelsView.as_view()),
+    # -------------------------------------------------------- monitoring
+    ("monitoring/snapshot", monitoring.SnapshotView.as_view()),
+    ("monitoring/events", monitoring.MonitoringEventsView.as_view()),
+    ("monitoring/metrics", monitoring.prometheus_metrics),
+    # ----------------------------------------------------------- runtime
+    ("runtime/dashboard", runtime.RuntimeDashboardView.as_view()),
+    ("runtime/metrics", runtime.RuntimeMetricsView.as_view()),
+    ("runtime/health", runtime.RuntimeHealthView.as_view()),
+    ("runtime/statistics", runtime.RuntimeStatisticsView.as_view()),
+    ("runtime/executions", runtime.ExecutionListView.as_view()),
+    ("runtime/executions/<str:execution_id>/timeline", runtime.ExecutionTimelineView.as_view()),
+    ("runtime/executions/<str:execution_id>/logs", runtime.ExecutionLogsView.as_view()),
+    ("runtime/executions/<str:execution_id>/trace", runtime.ExecutionTraceView.as_view()),
+    ("runtime/executions/<str:execution_id>/events", runtime.ExecutionEventsView.as_view()),
+    ("runtime/executions/<str:execution_id>/cancel", runtime.ExecutionCancelView.as_view()),
+    ("runtime/executions/<str:execution_id>/retry", runtime.ExecutionRetryView.as_view()),
+    ("runtime/executions/<str:execution_id>", runtime.ExecutionDetailView.as_view()),
+    ("runtime/events/stream", runtime.event_stream),
+    ("runtime/events", runtime.RuntimeEventsView.as_view()),
+    ("runtime/alerts", runtime.RuntimeAlertsView.as_view()),
+    ("runtime/alerts/evaluate", runtime.RuntimeAlertEvaluateView.as_view()),
+    ("runtime/alerts/<str:alert_id>/acknowledge", runtime.RuntimeAlertAcknowledgeView.as_view()),
+    # ---------------------------------------------------------- knowledge
+    ("memory", kb.MemoryListView.as_view()),
+    ("memory/health", kb.MemoryHealthView.as_view()),
+    ("memory/search", kb.MemorySearchView.as_view()),
+    ("memory/reembed", kb.MemoryReembedView.as_view()),
+    ("memory/<str:memory_id>", kb.MemoryDetailView.as_view()),
+    ("graph/health", kb.GraphHealthView.as_view()),
+    ("graph/stats", kb.GraphStatsView.as_view()),
+    ("graph/subgraph", kb.GraphSubgraphView.as_view()),
+    ("graph/search", kb.GraphSearchView.as_view()),
+    ("graph/query", kb.GraphQueryView.as_view()),
+    ("graph/entity", kb.GraphEntityView.as_view()),
+    ("graph/relate", kb.GraphRelateView.as_view()),
+    # `path:` because a node id can contain slashes.
+    ("graph/node/<path:node_id>/neighbours", kb.GraphNeighboursView.as_view()),
+    ("knowledge", kb.KnowledgeListView.as_view()),
+    ("knowledge/dashboard", kb.KnowledgeDashboardView.as_view()),
+    ("knowledge/statistics", kb.KnowledgeStatisticsView.as_view()),
+    ("knowledge/health", kb.KnowledgeHealthView.as_view()),
+    ("knowledge/<str:knowledge_base_id>/documents", kb.KnowledgeDocumentsView.as_view()),
+    ("knowledge/<str:knowledge_base_id>", kb.KnowledgeDetailView.as_view()),
+    ("documents/<str:document_id>/chunks", kb.DocumentChunksView.as_view()),
+    ("documents/<str:document_id>/reindex", kb.DocumentReindexView.as_view()),
+    ("documents/<str:document_id>", kb.DocumentDetailView.as_view()),
+    ("chatflows", kb.ChatflowListView.as_view()),
+    ("chatflows/<str:chatflow_id>/execute", kb.ChatflowExecuteView.as_view()),
+    ("chatflows/<str:chatflow_id>", kb.ChatflowDetailView.as_view()),
+    ("evaluation", kb.EvaluationListView.as_view()),
+    ("evaluation/run", kb.EvaluationRunView.as_view()),
+    ("evaluation/<str:evaluation_id>", kb.EvaluationDetailView.as_view()),
+    # ----------------------------------------------------------- platform
+    ("marketplace", platform.MarketplaceListView.as_view()),
+    ("marketplace/publish", platform.MarketplacePublishView.as_view()),
+    ("marketplace/<str:listing_id>/install", platform.MarketplaceInstallView.as_view()),
+    # Legacy aggregate, superseded by admin/dashboard but still served.
+    ("admin/overview", platform.AdminOverviewView.as_view()),
+    # ------------------------------------- Administration & Security (S6)
+    # Literal segments first: `admin/users/bulk` must not be captured by
+    # `admin/users/<str:user_id>`, and the same holds for every group below.
+    ("admin/dashboard", admin_v2.AdminDashboardView.as_view()),
+    ("admin/statistics", admin_v2.AdminStatisticsView.as_view()),
+    ("admin/health", admin_v2.AdminHealthView.as_view()),
+    ("admin/security/dashboard", admin_v2.SecurityDashboardView.as_view()),
+    ("admin/security/events", admin_v2.AdminSecurityEventsView.as_view()),
+    ("admin/security/evaluate", admin_v2.AdminSecurityEvaluateView.as_view()),
+    (
+        "admin/security/events/<str:event_id>/acknowledge",
+        admin_v2.AdminSecurityEventAcknowledgeView.as_view(),
+    ),
+    ("admin/users/bulk", admin_v2.AdminUserBulkView.as_view()),
+    ("admin/users", admin_v2.AdminUserListView.as_view()),
+    ("admin/users/<str:user_id>/roles", admin_v2.AdminUserRolesView.as_view()),
+    ("admin/users/<str:user_id>/status", admin_v2.AdminUserStatusView.as_view()),
+    (
+        "admin/users/<str:user_id>/reset-password",
+        admin_v2.AdminUserPasswordResetView.as_view(),
+    ),
+    ("admin/users/<str:user_id>", admin_v2.AdminUserDetailView.as_view()),
+    ("admin/organizations", admin_v2.AdminOrganizationsView.as_view()),
+    ("admin/tenants", admin_v2.AdminTenantsView.as_view()),
+    ("admin/permissions", admin_v2.AdminPermissionsView.as_view()),
+    ("admin/roles", admin_v2.AdminRolesView.as_view()),
+    ("admin/roles/<str:role_id>/permissions", admin_v2.AdminRolePermissionsView.as_view()),
+    ("admin/roles/<str:role_id>", admin_v2.AdminRoleDetailView.as_view()),
+    ("admin/api-keys", admin_v2.AdminApiKeyListView.as_view()),
+    ("admin/api-keys/<str:api_key_id>/rotate", admin_v2.AdminApiKeyRotateView.as_view()),
+    ("admin/api-keys/<str:api_key_id>/revoke", admin_v2.AdminApiKeyRevokeView.as_view()),
+    ("admin/api-keys/<str:api_key_id>/expiry", admin_v2.AdminApiKeyExpiryView.as_view()),
+    ("admin/sessions", admin_v2.AdminSessionsView.as_view()),
+    (
+        "admin/sessions/<str:session_id>/terminate",
+        admin_v2.AdminSessionTerminateView.as_view(),
+    ),
+    ("admin/login-history", admin_v2.AdminLoginHistoryView.as_view()),
+    ("admin/audit/export", admin_v2.AdminAuditExportView.as_view()),
+    ("admin/audit", admin_v2.AdminAuditView.as_view()),
+    ("admin/settings", admin_v2.AdminSettingsView.as_view()),
+    ("admin/settings/<str:key>", admin_v2.AdminSettingDetailView.as_view()),
+    ("admin/license", admin_v2.AdminLicenseView.as_view()),
+    ("settings/profile", platform.SettingsProfileView.as_view()),
+    ("settings/password", platform.SettingsPasswordView.as_view()),
+    ("mcp/servers", platform.McpServerListView.as_view()),
+    ("mcp/servers/<str:server_id>/discover", platform.McpDiscoverView.as_view()),
+    ("mcp/servers/<str:server_id>/health", platform.McpHealthView.as_view()),
+    ("mcp/servers/<str:server_id>/call", platform.McpCallView.as_view()),
+    ("mcp/servers/<str:server_id>", platform.McpServerDetailView.as_view()),
+    # ------------------------------------- MCP & Integration Hub (Sprint 7)
+    # Same ordering rule as everywhere above: every literal segment is
+    # registered before the `<str:…>` capture that would otherwise swallow it.
+    ("integrations/dashboard", integrations.IntegrationDashboardView.as_view()),
+    ("integrations/health", integrations.IntegrationHealthView.as_view()),
+    ("integrations/health/evaluate", integrations.IntegrationHealthEvaluateView.as_view()),
+    ("integrations/quota", integrations.IntegrationQuotaView.as_view()),
+    # MCP servers
+    ("integrations/mcp/servers", integrations.MCPServerListView.as_view()),
+    ("integrations/mcp/servers/<str:server_id>/start", integrations.MCPServerStartView.as_view()),
+    ("integrations/mcp/servers/<str:server_id>/stop", integrations.MCPServerStopView.as_view()),
+    (
+        "integrations/mcp/servers/<str:server_id>/restart",
+        integrations.MCPServerRestartView.as_view(),
+    ),
+    (
+        "integrations/mcp/servers/<str:server_id>/capabilities",
+        integrations.MCPServerCapabilitiesView.as_view(),
+    ),
+    ("integrations/mcp/servers/<str:server_id>/health", integrations.MCPServerHealthView.as_view()),
+    ("integrations/mcp/servers/<str:server_id>", integrations.MCPServerDetailView.as_view()),
+    # Connectors
+    ("integrations/connectors", integrations.ConnectorListView.as_view()),
+    (
+        "integrations/connectors/<str:connector_id>/install",
+        integrations.ConnectorInstallView.as_view(),
+    ),
+    ("integrations/connectors/<str:connector_id>/sync", integrations.ConnectorSyncView.as_view()),
+    ("integrations/connectors/<str:connector_id>/test", integrations.ConnectorTestView.as_view()),
+    (
+        "integrations/connectors/<str:connector_id>/enable",
+        integrations.ConnectorEnableView.as_view(),
+    ),
+    ("integrations/connectors/<str:connector_id>", integrations.ConnectorDetailView.as_view()),
+    # Marketplace
+    ("integrations/marketplace", integrations.MarketplaceView.as_view()),
+    ("integrations/marketplace/installed", integrations.MarketplaceInstalledView.as_view()),
+    (
+        "integrations/marketplace/<str:asset_id>/install",
+        integrations.MarketplaceInstallView.as_view(),
+    ),
+    ("integrations/marketplace/<str:asset_id>/update", integrations.MarketplaceUpdateView.as_view()),
+    ("integrations/marketplace/<str:asset_id>/rate", integrations.MarketplaceRateView.as_view()),
+    ("integrations/marketplace/<str:asset_id>", integrations.MarketplaceAssetDetailView.as_view()),
+    # OAuth — `callback` and `providers`/`connections` before the id captures.
+    ("integrations/oauth/callback", integrations.OAuthCallbackView.as_view()),
+    ("integrations/oauth/providers", integrations.OAuthProvidersView.as_view()),
+    ("integrations/oauth/connections", integrations.OAuthConnectionsView.as_view()),
+    ("integrations/oauth/<str:provider_id>/connect", integrations.OAuthConnectView.as_view()),
+    (
+        "integrations/oauth/<str:connection_id>/disconnect",
+        integrations.OAuthDisconnectView.as_view(),
+    ),
+    ("integrations/oauth/<str:connection_id>/refresh", integrations.OAuthRefreshView.as_view()),
+    # Webhooks — the public receiver is registered before the id capture so a
+    # slug can never be mistaken for a webhook id.
+    ("integrations/webhooks", integrations.WebhookListView.as_view()),
+    ("integrations/webhooks/deliveries", integrations.WebhookDeliveriesView.as_view()),
+    ("integrations/webhooks/incoming/<str:slug>", integrations.WebhookIncomingView.as_view()),
+    ("integrations/webhooks/<str:webhook_id>/test", integrations.WebhookTestView.as_view()),
+    ("integrations/webhooks/<str:webhook_id>/secret", integrations.WebhookSecretView.as_view()),
+    (
+        "integrations/webhooks/<str:webhook_id>/deliveries",
+        integrations.WebhookDeliveriesView.as_view(),
+    ),
+    ("integrations/webhooks/<str:webhook_id>", integrations.WebhookDetailView.as_view()),
+    # Synchronisation
+    ("integrations/sync/jobs", integrations.SyncJobListView.as_view()),
+    ("integrations/sync/run-due", integrations.SyncRunDueView.as_view()),
+    ("integrations/sync/jobs/<str:job_id>", integrations.SyncJobDetailView.as_view()),
+    # API gateway
+    ("integrations/endpoints", integrations.APIEndpointListView.as_view()),
+    ("integrations/endpoints/<str:endpoint_id>/call", integrations.APIEndpointCallView.as_view()),
+    ("integrations/endpoints/<str:endpoint_id>", integrations.APIEndpointDetailView.as_view()),
+]
+
+# `django-admin/`, not `admin/`: the API already owns `/api/v1/admin/*`, and
+# keeping the Django admin off that prefix avoids any chance of a collision.
+urlpatterns = [path("django-admin/", admin.site.urls)]
+
+for route, view in API_ROUTES:
+    urlpatterns.append(path(f"api/v1/{route}", view))
+    urlpatterns.append(path(f"api/v1/{route}/", view))

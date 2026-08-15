@@ -1,6 +1,6 @@
 """GraphRAG over Neo4j.
 
-Reads the live graph — including nodes this platform did not create, since the
+Reads the live graph â€” including nodes this platform did not create, since the
 Neo4j instance is shared with other projects. Writes are namespaced: everything
 PrimeAgenticOS creates carries the `:PrimeAgenticOS` marker label, and the
 destructive helpers only ever match on it. Nothing outside that namespace is
@@ -14,7 +14,7 @@ import logging
 import re
 from typing import Any
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 
 from app.core.config import settings
 
@@ -36,7 +36,7 @@ def _unavailable(detail: str) -> HTTPException:
 def _jsonable(value: Any) -> Any:
     """
     Neo4j returns its own temporal and spatial types (`neo4j.time.DateTime`,
-    `Point`, …) which pydantic cannot serialise. Coerce anything that is not a
+    `Point`, â€¦) which pydantic cannot serialise. Coerce anything that is not a
     JSON primitive to a string so a node with a date property does not 500 the
     whole response.
     """
@@ -134,7 +134,7 @@ class GraphRAGService:
             "nodes": totals[0]["nodes"] if totals else 0,
             "relationships": rels[0]["rels"] if rels else 0,
             "ownedNodes": owned[0]["owned"] if owned else 0,
-            # `PrimeAgenticOS` is our marker, not a domain label — hide it.
+            # `PrimeAgenticOS` is our marker, not a domain label â€” hide it.
             "labels": [row for row in labels if row["label"] != OWNED],
             "relationshipTypes": rel_types,
         }
@@ -269,7 +269,7 @@ class GraphRAGService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     "The query console is read-only. CREATE, MERGE, SET, DELETE and "
-                    "similar clauses are rejected — this Neo4j is shared with other "
+                    "similar clauses are rejected â€” this Neo4j is shared with other "
                     "projects."
                 ),
             )

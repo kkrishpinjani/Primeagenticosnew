@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -170,7 +170,7 @@ class LangGraphEngine:
                     else:
                         reason = res.error or "unknown error"
                         step = record(
-                            f"{tool.name} {'skipped' if unconfigured(reason) else 'failed'} — {reason}",
+                            f"{tool.name} {'skipped' if unconfigured(reason) else 'failed'} â€” {reason}",
                             ok=False,
                             skipped=unconfigured(reason),
                         )
@@ -188,7 +188,7 @@ class LangGraphEngine:
 
             elif kind == "notification":
                 step = record(
-                    f"Notification to '{data.get('ref') or label}' skipped — no delivery "
+                    f"Notification to '{data.get('ref') or label}' skipped â€” no delivery "
                     "channel configured.",
                     ok=False,
                     skipped=True,
@@ -203,7 +203,7 @@ class LangGraphEngine:
             step["durationMs"] = max(step["durationMs"], int((time.perf_counter() - started) * 1000))
 
             event_bus.publish(
-                f"{wf.name} · {step['label']}: {step['detail']}",
+                f"{wf.name} Â· {step['label']}: {step['detail']}",
                 channel="workflow",
                 level={"error": "error", "skipped": "warning"}.get(step["status"], "info"),
                 source=wf.name,
@@ -246,7 +246,7 @@ class LangGraphEngine:
                         "kind": "approval",
                         "status": "ok" if approved else "error",
                         "durationMs": 0,
-                        "detail": f"{verdict} — {note}" if note else verdict,
+                        "detail": f"{verdict} â€” {note}" if note else verdict,
                     }
                 ],
                 "last_output": state.get("last_output", ""),
@@ -355,7 +355,7 @@ class LangGraphEngine:
             failed[0]["detail"]
             if failed
             else (
-                f"{len(skipped)} step(s) skipped — no backing system configured: "
+                f"{len(skipped)} step(s) skipped â€” no backing system configured: "
                 + ", ".join(s["label"] for s in skipped)
                 if skipped
                 else None

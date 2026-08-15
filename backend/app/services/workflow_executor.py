@@ -1,12 +1,12 @@
 """Workflow execution: walks the saved node/edge graph.
 
-The graph the React Flow canvas saves IS the execution plan — there is no second
+The graph the React Flow canvas saves IS the execution plan â€” there is no second
 representation. Execution starts at the trigger node and follows outgoing edges
 breadth-first, executing each node by its `data.kind`.
 
 Approval nodes are the interesting case: hitting one creates an Approval record,
 parks the run as `AwaitingApproval` with `current_node` set, and returns. The
-approval engine calls `resume()` on a decision, which continues from that node —
+approval engine calls `resume()` on a decision, which continues from that node â€”
 so a paused run survives a server restart, because the position is in the row,
 not in memory.
 """
@@ -15,7 +15,7 @@ import logging
 import time
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -30,7 +30,7 @@ from app.services.tool_loader import tool_loader
 
 log = logging.getLogger(__name__)
 
-# A run may not exceed this many node visits — cheap protection against a
+# A run may not exceed this many node visits â€” cheap protection against a
 # cycle drawn on the canvas.
 MAX_NODE_VISITS = 60
 
@@ -141,7 +141,7 @@ class WorkflowExecutor:
             """
             `skipped` separates "this step has no backing system configured"
             from "this step broke". A missing integration should not abort an
-            otherwise healthy run — the operator sees exactly what did not
+            otherwise healthy run â€” the operator sees exactly what did not
             happen and the pipeline carries on. A genuine error still halts.
 
             `tokens` is recorded per step so a run's total LLM cost is the sum
@@ -212,7 +212,7 @@ class WorkflowExecutor:
                 return done(f"{tool.name} responded in {result.durationMs} ms", tool_calls=1)
             reason = result.error or "unknown error"
             return done(
-                f"{tool.name} skipped — {reason}" if unconfigured(reason)
+                f"{tool.name} skipped â€” {reason}" if unconfigured(reason)
                 else f"{tool.name} failed: {reason}",
                 ok=False,
                 skipped=unconfigured(reason),
@@ -239,7 +239,7 @@ class WorkflowExecutor:
             # than reporting a delivery that never happened.
             target = data.get("ref") or label
             return done(
-                f"Notification to '{target}' skipped — no delivery channel is "
+                f"Notification to '{target}' skipped â€” no delivery channel is "
                 "configured (set SMTP_* or SLACK_BOT_TOKEN to actually send).",
                 ok=False,
                 skipped=True,
@@ -255,10 +255,10 @@ class WorkflowExecutor:
         priority = data.get("priority", "High")
         approval = Approval(
             approval_id=public_id("apr"),
-            title=data.get("label") or f"Approval required — {wf.name}",
+            title=data.get("label") or f"Approval required â€” {wf.name}",
             description=data.get("ref")
             or f"Workflow '{wf.name}' is paused at an approval gate and needs a decision.",
-            requester=f"Workflow · {wf.name}",
+            requester=f"Workflow Â· {wf.name}",
             category="Workflow",
             status="Pending",
             priority=priority,
@@ -268,7 +268,7 @@ class WorkflowExecutor:
                 "workflowId": wf.workflow_id,
                 "runId": run.run_id,
                 "node": data.get("label", node["id"]),
-                "input": run.input or "—",
+                "input": run.input or "â€”",
             },
             run_id=run.run_id,
             node_id=node["id"],
@@ -387,14 +387,14 @@ class WorkflowExecutor:
             )
 
             event_bus.publish(
-                f"{wf.name} · {step['label']}: {step['detail']}",
+                f"{wf.name} Â· {step['label']}: {step['detail']}",
                 channel="workflow",
                 level={"error": "error", "skipped": "warning"}.get(step["status"], "info"),
                 source=wf.name,
                 meta={"runId": run.run_id, "nodeId": node_id},
             )
 
-            # A skipped step is not a failure — carry on down the graph.
+            # A skipped step is not a failure â€” carry on down the graph.
             if step["status"] == "error":
                 run.status = "Failed"
                 run.error = step["detail"]
@@ -430,7 +430,7 @@ class WorkflowExecutor:
         # Surfaced on the run so the UI can say what did not happen, without
         # pretending the whole pipeline failed.
         run.error = (
-            f"{len(skipped)} step(s) skipped — no backing system configured: "
+            f"{len(skipped)} step(s) skipped â€” no backing system configured: "
             + ", ".join(s["label"] for s in skipped)
             if skipped
             else None
@@ -536,7 +536,7 @@ class WorkflowExecutor:
         paused_at = run.current_node
 
         verdict = "Approved" if approved else "Rejected"
-        detail = f"{verdict} — {note}" if note else verdict
+        detail = f"{verdict} â€” {note}" if note else verdict
 
         # Rebuild the list with fresh dicts rather than mutating the loaded ones:
         # a JSON column is compared by value against the last loaded state, so an
@@ -614,7 +614,7 @@ class WorkflowExecutor:
         run.status = "Paused"
         run.steps = list(run.steps or []) + [
             {
-                "nodeId": run.current_node or "—",
+                "nodeId": run.current_node or "â€”",
                 "label": "Paused",
                 "kind": "control",
                 "status": "waiting",
@@ -759,7 +759,7 @@ class WorkflowExecutor:
         }
 
     def health(self, db: Session) -> dict:
-        """Runtime health for the Studio — which engines are actually usable."""
+        """Runtime health for the Studio â€” which engines are actually usable."""
         try:
             from app.services.langgraph_engine import langgraph_engine  # noqa: F401
 

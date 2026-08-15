@@ -26,6 +26,16 @@ os.environ.setdefault("SEED_ON_STARTUP", "false")
 # Deterministic costing regardless of the developer's local .env.
 os.environ.setdefault("LLM_COST_PER_1K_TOKENS", "0.0")
 
+# Django has to be initialised before anything imports a view or the URLconf.
+# It comes after DATABASE_URL above on purpose: settings.py copies the
+# environment into place with setdefault, so the SQLite value set here wins over
+# whatever .env holds and the tests never touch the real MySQL database.
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+import django  # noqa: E402
+
+django.setup()
+
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 import app.models  # noqa: E402,F401  (registers every table on Base.metadata)
 

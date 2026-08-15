@@ -1,0 +1,13 @@
+# Installed fresh by `npm ci` in the deps stage; copying the host's 626MB tree
+# would both bloat the context and risk shipping platform-specific binaries.
+node_modules/
+.next/
+out/
+
+.env
+.env.*
+!.env.example
+
+npm-debug.log*
+tsconfig.tsbuildinfo
+coverage/

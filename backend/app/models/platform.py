@@ -52,6 +52,25 @@ class MCPServer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+    # --- Sprint 7 (Integration Hub) -------------------------------------
+    # `status` above is the *connection* verdict the existing console shows and
+    # is left exactly as it was. The Integration Hub manages a *lifecycle* —
+    # Running/Stopped/Starting/Stopping/Error — which is a different question:
+    # a server can be Running and momentarily unreachable. Two columns rather
+    # than one overloaded string, so neither view has to guess.
+    lifecycle: Mapped[str] = mapped_column(String(20), default="Stopped", index=True)
+    version: Mapped[str] = mapped_column(String(20), default="1.0.0")
+
+    # Advertised by the server's `initialize` response: tools, resources,
+    # prompts, logging, …
+    capabilities: Mapped[list] = mapped_column(JSON, default=list)
+    resource_count: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_count: Mapped[int] = mapped_column(Integer, default=0)
+    discovered_resources: Mapped[list] = mapped_column(JSON, default=list)
+    discovered_prompts: Mapped[list] = mapped_column(JSON, default=list)
+
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, onupdate=_utcnow)
+
 
 class MarketplaceListing(Base):
     __tablename__ = "marketplace_listings"
@@ -99,6 +118,15 @@ class ApiKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
+    # NULL means the key never expires. Verification refuses an elapsed key, so
+    # this is an enforcement boundary and not just a display field.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Rotation replaces the secret in place, keeping the key's identity, scopes
+    # and audit history — so callers update one value instead of re-onboarding.
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    usage_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(String(160), default="system")
+
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
@@ -113,3 +141,11 @@ class AuditLog(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     meta: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+    # Sprint 6 splits the old free-text `target` into a typed resource and its
+    # identifier so the audit view can filter by resource kind. `target` is kept
+    # and still written: existing rows only have that, and the read path falls
+    # back to it rather than showing a blank column for everything historical.
+    resource: Mapped[str] = mapped_column(String(60), default="", index=True)
+    resource_id: Mapped[str] = mapped_column(String(120), default="")
+    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)

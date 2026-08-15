@@ -9,7 +9,7 @@ import base64
 import hashlib
 
 import pytest
-from fastapi import HTTPException
+from app.core.errors import HTTPException
 
 from app.services import oidc_service as oidc_module
 from app.services.oidc_service import SSO_ONLY_PASSWORD, oidc_service
@@ -150,7 +150,7 @@ class TestProvisioning:
         )
         assert user.hashed_password == SSO_ONLY_PASSWORD
 
-        from app.api.v1.auth import _authenticate
+        from core.views.auth import _authenticate
 
         with pytest.raises(HTTPException) as exc:
             _authenticate(db, "sso@acme.test", "anything")

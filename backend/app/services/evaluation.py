@@ -1,7 +1,7 @@
 """Retrieval evaluation: precision, recall, MRR and nDCG.
 
 These are standard information-retrieval metrics, and all four need ground
-truth — the set of records a human considers correct for a query. Without that
+truth â€” the set of records a human considers correct for a query. Without that
 set the numbers are arithmetic on nothing, so a run with no judgements is
 recorded with `judged=false` and zeroed scores rather than a flattering
 fabrication.
@@ -17,7 +17,7 @@ import math
 import time
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -141,7 +141,7 @@ class EvaluationService:
         return row
 
     def summary(self, db: Session) -> dict:
-        """Averages across judged runs only — unjudged rows would drag them to zero."""
+        """Averages across judged runs only â€” unjudged rows would drag them to zero."""
         rows = [r for r in self.list_evaluations(db, limit=200) if r.judged]
         total = len(rows)
         # `runs` counts everything recorded; only the averages are restricted to

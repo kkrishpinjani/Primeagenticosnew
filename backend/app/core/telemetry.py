@@ -22,8 +22,13 @@ log = logging.getLogger(__name__)
 _configured = False
 
 
-def setup_tracing(app) -> bool:
-    """Wire tracing onto a FastAPI app. Returns True when it is active."""
+def setup_tracing() -> bool:
+    """Wire tracing onto the Django app. Returns True when it is active.
+
+    Called from `core.apps.CoreConfig.ready()`, so there is no app object to
+    pass: DjangoInstrumentor patches the request handler globally rather than
+    wrapping a specific ASGI application the way the FastAPI one did.
+    """
     global _configured
 
     if not settings.OTEL_ENABLED:
@@ -37,7 +42,7 @@ def setup_tracing(app) -> bool:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
             OTLPSpanExporter,
         )
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+        from opentelemetry.instrumentation.django import DjangoInstrumentor
         from opentelemetry.sdk.resources import SERVICE_NAME, SERVICE_VERSION, Resource
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -66,9 +71,7 @@ def setup_tracing(app) -> bool:
 
         # Health and metrics are polled constantly and would swamp the trace
         # backend without adding anything.
-        FastAPIInstrumentor.instrument_app(
-            app, excluded_urls="health,monitoring/metrics"
-        )
+        DjangoInstrumentor().instrument(excluded_urls="health,monitoring/metrics")
 
         _instrument_sqlalchemy()
 

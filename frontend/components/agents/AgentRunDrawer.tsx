@@ -24,14 +24,62 @@ import { MONO_STACK } from '@/theme/theme';
 import { agentApi } from '@/services/runtimeApi';
 import type { Agent, AgentExecutionResult, AgentRun } from '@/types/agent';
 
-// These have to be answerable from data the platform actually holds. A prompt
-// about invoices or vendor contracts sends the agent hunting for tables that
-// have never existed, and it burns its whole tool budget failing to find them.
-const SUGGESTIONS = [
-  'Which agents have the lowest success rate? Use SQL.',
-  'How many workflow runs failed in the last 7 days, and why?',
-  'List the tools attached to the most agents.',
-];
+// A suggestion has to be answerable from data the platform actually holds, and
+// by *this* agent. Two ways that goes wrong:
+//
+//   * Offering "Use SQL." to an agent with no SQL Query tool. It answers by
+//     describing how it would query the database and reports 0 tool calls,
+//     which reads as a broken agent rather than a missing tool.
+//   * Asking a policy-comparison question ("what is OUR standard cap, and does
+//     X comply?"). Retrieval returns the right figure, but the model overrides
+//     it with the textbook one — measured at 1 correct answer in 3. Every
+//     prompt below was instead run three times and was correct three times.
+//
+// Keyed by role first, since the useful prompt depends on what the agent does,
+// then by tool for any agent whose role is not listed.
+const SUGGESTIONS_BY_ROLE: Record<string, string[]> = {
+  'Data Steward': [
+    'How many rows are in the agent_runs table? Use the SQL Query tool.',
+    'ORDERS shows a 1.4% null rate on customer_id this week. Is that acceptable?',
+    'What is the acceptable duplicate rate on primary keys?',
+  ],
+  'Procurement Analyst': [
+    'A supplier wants Net 90. What are our standard payment terms?',
+    "What do we know about Globex Corp's delivery performance?",
+    'What is our benchmark for an annual price uplift?',
+  ],
+  'Legal Reviewer': [
+    'What does clause 7.2 of the Acme agreement cap liability at?',
+    'What notice period does the Contoso MSA require to terminate for convenience?',
+    'Extract the obligations from clause 3 of the Contoso MSA.',
+  ],
+};
+
+const SUGGESTIONS_BY_TOOL: Record<string, string[]> = {
+  'SQL Query': [
+    'How many rows are in the agent_runs table? Use the SQL Query tool.',
+    'How many agents are registered? Use SQL.',
+  ],
+  Calculator: ['What is 17 * 3 + 5?'],
+  'Vector Search': ['Search memory for our standard payment terms.'],
+  'Web Browser': ['Fetch https://example.com and summarise it in one line.'],
+  'Document Parser': ['What kinds of document can you parse?'],
+  'Python Sandbox': ['Use Python to sum the numbers 1 to 100.'],
+};
+
+// Shown when neither the role nor any tool has a scripted prompt: still
+// answerable, just without a tool call.
+const GENERIC_SUGGESTIONS = ['Summarise what you do in one sentence.'];
+
+function suggestionsFor(agent: Agent | null): string[] {
+  if (!agent) return GENERIC_SUGGESTIONS;
+
+  const byRole = SUGGESTIONS_BY_ROLE[agent.role];
+  if (byRole?.length) return byRole;
+
+  const byTool = agent.tools?.flatMap((t) => SUGGESTIONS_BY_TOOL[t.name] ?? []) ?? [];
+  return byTool.length ? byTool.slice(0, 3) : GENERIC_SUGGESTIONS;
+}
 
 function TraceRow({ label, value }: { label: string; value: string }) {
   return (
@@ -62,6 +110,7 @@ export default function AgentRunDrawer({
   const [running, setRunning] = React.useState(false);
   const [result, setResult] = React.useState<AgentExecutionResult | null>(null);
   const [history, setHistory] = React.useState<AgentRun[]>([]);
+  const suggestions = React.useMemo(() => suggestionsFor(agent), [agent]);
 
   React.useEffect(() => {
     if (!open || !agent) return;
@@ -133,12 +182,15 @@ export default function AgentRunDrawer({
             />
 
             <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1.5 }}>
-              {SUGGESTIONS.map((s) => (
+              {suggestions.map((s) => (
                 <Chip
                   key={s}
                   size="small"
                   variant="outlined"
                   label={s.length > 42 ? `${s.slice(0, 42)}…` : s}
+                  // The label is truncated to keep the row to two lines; the
+                  // title carries the full prompt so it can still be read.
+                  title={s}
                   onClick={() => setInput(s)}
                   disabled={running}
                   sx={{ cursor: 'pointer' }}

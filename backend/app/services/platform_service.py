@@ -4,12 +4,13 @@ import logging
 import secrets
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, verify_password
 from app.core.tenant import scoped
+from app.schemas.admin import derive_resource
 from app.models.agent import Agent, Crew, CrewMember, Tool, public_id
 from app.models.platform import ApiKey, AuditLog, MarketplaceListing
 from app.models.user import Organization, Role, User
@@ -33,7 +34,17 @@ def record_audit(
     outcome: str = "success",
     detail: str = "",
     meta: dict | None = None,
+    resource: str = "",
+    resource_id: str = "",
+    ip_address: str | None = None,
 ) -> AuditLog:
+    """Write an audit row.
+
+    `resource`/`resource_id` are the Sprint 6 split of the older free-text
+    `target`. Both are written: existing callers pass only `target`, and the
+    resource is then derived from the action's prefix so the audit view can
+    still filter them.
+    """
     entry = AuditLog(
         event_id=public_id("evt"),
         actor=actor,
@@ -42,11 +53,14 @@ def record_audit(
         outcome=outcome,
         detail=detail,
         meta=meta or {},
+        resource=resource or derive_resource(action),
+        resource_id=resource_id or target,
+        ip_address=ip_address,
     )
     db.add(entry)
     db.commit()
     event_bus.publish(
-        f"{actor} · {action} {target}".strip(),
+        f"{actor} Â· {action} {target}".strip(),
         channel="audit",
         level="warning" if outcome != "success" else "info",
         source=actor,
@@ -55,10 +69,21 @@ def record_audit(
 
 
 class MarketplaceService:
+    # The kinds this service can materialise. Sprint 7 added prompt,
+    # knowledge_pack, template and evaluation listings to the same table and
+    # installs them through `app.services.marketplace_service`; this endpoint
+    # filters them out rather than offering a page an Install button that would
+    # land in the `else` branch below and create the wrong kind of object.
+    KINDS = ("agent", "tool", "workflow", "crew")
+
     def list_listings(
         self, db: Session, kind: str | None = None, q: str | None = None
     ) -> list[MarketplaceListing]:
-        stmt = select(MarketplaceListing).order_by(MarketplaceListing.downloads.desc())
+        stmt = (
+            select(MarketplaceListing)
+            .where(MarketplaceListing.kind.in_(self.KINDS))
+            .order_by(MarketplaceListing.downloads.desc())
+        )
         if kind and kind != "all":
             stmt = stmt.where(MarketplaceListing.kind == kind)
         if q:
@@ -68,9 +93,11 @@ class MarketplaceService:
 
     def counts(self, db: Session) -> dict[str, int]:
         rows = db.execute(
-            select(MarketplaceListing.kind, func.count()).group_by(MarketplaceListing.kind)
+            select(MarketplaceListing.kind, func.count())
+            .where(MarketplaceListing.kind.in_(self.KINDS))
+            .group_by(MarketplaceListing.kind)
         ).all()
-        counts = {"agent": 0, "tool": 0, "workflow": 0, "crew": 0}
+        counts = dict.fromkeys(self.KINDS, 0)
         for kind, total in rows:
             counts[kind] = total
         counts["all"] = sum(counts.values())
@@ -296,7 +323,7 @@ class AdminService:
             if user.is_superuser and not data.isActive:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="A superuser cannot be deactivated — you would lock yourself out.",
+                    detail="A superuser cannot be deactivated â€” you would lock yourself out.",
                 )
             user.is_active = data.isActive
         if data.role:
@@ -377,15 +404,37 @@ class AdminService:
         return key
 
     def verify_api_key(self, db: Session, secret: str) -> ApiKey | None:
-        """Constant-time-ish lookup by prefix, then hash check."""
+        """Resolve a presented secret to its key, or None.
+
+        Lookup narrows by prefix first, then verifies the bcrypt hash — the
+        prefix is not itself a credential, so a match on it proves nothing.
+
+        Expiry is enforced here rather than only displayed: a key past
+        `expires_at` is refused exactly like a revoked one. Every accepted
+        request also advances `usage_count`, which is what makes the usage
+        figures in the administration console real rather than decorative.
+        """
+        if not secret:
+            return None
+
         prefix = secret[:11]
         for key in db.scalars(
             select(ApiKey).where(ApiKey.prefix == prefix, ApiKey.revoked.is_(False))
         ):
-            if verify_password(secret, key.key_hash):
-                key.last_used_at = _now()
-                db.commit()
-                return key
+            if not verify_password(secret, key.key_hash):
+                continue
+
+            if key.expires_at is not None:
+                expires = (
+                    key.expires_at.replace(tzinfo=None) if key.expires_at.tzinfo else key.expires_at
+                )
+                if expires < _now():
+                    return None
+
+            key.last_used_at = _now()
+            key.usage_count = (key.usage_count or 0) + 1
+            db.commit()
+            return key
         return None
 
     # ------------------------------------------------------------ audit

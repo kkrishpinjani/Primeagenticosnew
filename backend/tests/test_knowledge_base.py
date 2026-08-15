@@ -10,7 +10,7 @@ import math
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from app.core.errors import HTTPException
 
 from app.services.evaluation import (
     evaluation_service,

@@ -65,27 +65,37 @@ class TestValues:
 
     def test_scrape_is_token_guarded_when_configured(self, db, monkeypatch):
         """The endpoint is exempt from session auth, so its own guard must work."""
-        from fastapi import HTTPException
+        from rest_framework.test import APIRequestFactory
 
-        from app.api.v1 import monitoring
         from app.core import config
+        from core.views import monitoring
 
         monkeypatch.setattr(config.settings, "METRICS_TOKEN", "scrape-me")
+        factory = APIRequestFactory()
 
-        with pytest.raises(HTTPException) as exc:
-            monitoring.prometheus_metrics(db, token="wrong")
-        assert exc.value.status_code == 401
+        # Driven through the view rather than the function: DRF turns the
+        # raised HTTPException into the response the scraper actually receives.
+        denied = monitoring.prometheus_metrics(
+            factory.get("/api/v1/monitoring/metrics", {"token": "wrong"})
+        )
+        assert denied.status_code == 401
 
-        # The correct token is accepted.
-        ok = monitoring.prometheus_metrics(db, token="scrape-me")
+        ok = monitoring.prometheus_metrics(
+            factory.get("/api/v1/monitoring/metrics", {"token": "scrape-me"})
+        )
         assert ok.status_code == 200
 
     def test_scrape_is_open_when_no_token_is_set(self, db, monkeypatch):
-        from app.api.v1 import monitoring
+        from rest_framework.test import APIRequestFactory
+
         from app.core import config
+        from core.views import monitoring
 
         monkeypatch.setattr(config.settings, "METRICS_TOKEN", "")
-        assert monitoring.prometheus_metrics(db, token="").status_code == 200
+        response = monitoring.prometheus_metrics(
+            APIRequestFactory().get("/api/v1/monitoring/metrics")
+        )
+        assert response.status_code == 200
 
     def test_label_values_are_escaped(self, db):
         # No raw quotes may appear inside a label value.

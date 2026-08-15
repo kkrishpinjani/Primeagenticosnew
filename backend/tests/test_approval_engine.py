@@ -1,7 +1,7 @@
 """Approval engine: decisions, escalation and workflow resumption."""
 
 import pytest
-from fastapi import HTTPException
+from app.core.errors import HTTPException
 
 from app.models.agent import public_id
 from app.models.workflow import Approval

@@ -1,12 +1,12 @@
 """Crew composition and multi-agent execution.
 
 Execution strategy follows `execution_order`:
-  sequential   — members run in position order, each seeing the prior output
-  hierarchical — the manager plans, delegates to each member, then synthesises
-  parallel     — members run independently against the same brief
+  sequential   â€” members run in position order, each seeing the prior output
+  hierarchical â€” the manager plans, delegates to each member, then synthesises
+  parallel     â€” members run independently against the same brief
 """
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -159,9 +159,9 @@ class DynamicCrew:
                     prompt = carried
                 elif crew.execution_order == "hierarchical":
                     manager = crew.manager.name if crew.manager else "the manager"
-                    prompt = f"[Delegated by {manager}] {brief} — your role: {member.role}"
-                else:  # parallel — every member sees the original brief
-                    prompt = f"{brief} — your role: {member.role}"
+                    prompt = f"[Delegated by {manager}] {brief} â€” your role: {member.role}"
+                else:  # parallel â€” every member sees the original brief
+                    prompt = f"{brief} â€” your role: {member.role}"
 
                 try:
                     result = agent_factory.execute(
@@ -176,7 +176,7 @@ class DynamicCrew:
                             agentId=agent.agent_id,
                             agentName=agent.name,
                             role=member.role,
-                            output=f"Step skipped — {exc.detail}",
+                            output=f"Step skipped â€” {exc.detail}",
                             durationMs=0,
                             toolCalls=0,
                             success=False,

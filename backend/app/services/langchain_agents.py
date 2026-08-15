@@ -5,8 +5,8 @@ matter which engine runs it. Results are normalised into the same
 `AgentExecutionResult` the native and CrewAI paths return, so the UI is engine-
 agnostic.
 
-  langchain  — `create_agent`, a ReAct loop over the agent's tools.
-  deepagents — `create_deep_agent`, which adds planning, a virtual filesystem
+  langchain  â€” `create_agent`, a ReAct loop over the agent's tools.
+  deepagents â€” `create_deep_agent`, which adds planning, a virtual filesystem
                and sub-agents. Better on long multi-step work, slower on
                anything short.
 """
@@ -15,7 +15,7 @@ import logging
 import time
 from typing import Any
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings

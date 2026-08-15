@@ -1,0 +1,235 @@
+name: primeagenticos
+
+# Production stack for 72.60.163.124.
+#
+# This host already runs three other live projects (contractai-ocr,
+# primesemanticlayer, primecontract), so two rules apply throughout:
+#
+#   * Every port here was checked free first. 3000/8000 belong to psl and
+#     7475/7688 to contractai-ocr's Neo4j — hence 3100/8100 and 7476/7689.
+#   * Only the frontend and the API are published on 0.0.0.0. Every datastore
+#     binds to 127.0.0.1, matching the convention contractai-ocr already uses
+#     on this box, so MySQL/Redis/Neo4j/Qdrant are not exposed to the internet.
+#
+# mem_limit is set on every service. Available RAM is ~6Gi with three other
+# production stacks competing for it, so a runaway container must hit its own
+# ceiling rather than invite the OOM killer to choose a victim.
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: prime-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: YxTruFc2SEoxRvKCmrVoUwXD
+      MYSQL_DATABASE: primeagenticos
+      MYSQL_USER: prime
+      MYSQL_PASSWORD: auwmvC0ITiNKu6QKkIRXTT1q
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uprime", "-pauwmvC0ITiNKu6QKkIRXTT1q"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: prime-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_data:/data
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  neo4j:
+    image: neo4j:5-community
+    container_name: prime-neo4j
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/6tJiP9bWOcs6bpLWQQ5Rwneh
+      NEO4J_PLUGINS: '["apoc"]'
+      # Trimmed from the 1G default: the graph here is small, and the heap is
+      # reserved on start whether it is used or not.
+      NEO4J_server_memory_heap_max__size: 512M
+      NEO4J_server_memory_pagecache_size: 256M
+    ports:
+      - "127.0.0.1:7476:7474"   # Browser UI  (7475 is contractai-ocr's)
+      - "127.0.0.1:7689:7687"   # Bolt        (7688 is contractai-ocr's)
+    volumes:
+      - neo4j_data:/data
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: prime-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6335:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    mem_limit: 384m
+
+  # Local model runtime, CPU-only — this host has no GPU. 0.5b rather than the
+  # dev compose's 7b: inference runs at ~19.5 tok/s on 1.5b across 4 shared
+  # vCPUs, which put a single agent run at 219s. 0.5b trades reasoning quality
+  # for the roughly 3x speedup that keeps runs inside LLM_TIMEOUT_SECONDS.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: prime-ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11435:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    mem_limit: 2560m
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: prime-n8n
+    restart: unless-stopped
+    environment:
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_HOST: 127.0.0.1
+      WEBHOOK_URL: http://127.0.0.1:5678/
+      # V8 sizes its old space from the cgroup limit and guessed too high at
+      # 384m, so n8n died with "Ineffective mark-compacts near heap limit" in a
+      # restart loop. Capping the heap below mem_limit leaves room for the
+      # non-heap side of the process instead of racing it.
+      NODE_OPTIONS: --max-old-space-size=512
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    mem_limit: 768m
+
+  langflow:
+    image: langflowai/langflow:latest
+    container_name: prime-langflow
+    restart: unless-stopped
+    environment:
+      LANGFLOW_AUTO_LOGIN: "false"
+      LANGFLOW_SUPERUSER: admin
+      LANGFLOW_SUPERUSER_PASSWORD: mh72c6mNk1pX4Hm1gX
+      DO_NOT_TRACK: "true"
+    ports:
+      - "127.0.0.1:7860:7860"
+    volumes:
+      - langflow_data:/app/langflow
+    # Settles at a flat ~966MB working set. 1g left it running at 94% of the
+    # ceiling, where any spike becomes an OOM restart loop; 1.5g is headroom
+    # over the measured steady state rather than a guess.
+    mem_limit: 1536m
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: prime-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql+pymysql://prime:auwmvC0ITiNKu6QKkIRXTT1q@mysql:3306/primeagenticos
+      REDIS_URL: redis://redis:6379/0
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: 6tJiP9bWOcs6bpLWQQ5Rwneh
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: primeagenticos_memory
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_DEFAULT_MODEL: qwen2.5:0.5b
+      N8N_BASE_URL: http://n8n:5678
+      LANGFLOW_BASE_URL: http://langflow:7860
+      # Django rejects any Host header not named here once DEBUG is off.
+      ALLOWED_HOSTS: 72.60.163.124
+      CORS_ORIGINS: http://72.60.163.124:3100
+      SECRET_KEY: 280a2bb998164b83de1926057a4090a910b0781a0d842c520814a451964614ad
+      DEBUG: "false"
+      CELERY_ENABLED: "true"
+      # This database carries migrated real data, not the demo tenant. The
+      # entrypoint still syncs the schema on boot; it just stops re-creating
+      # seed rows on top of live records.
+      SEED_ON_STARTUP: "false"
+      ENVIRONMENT: production
+    ports:
+      - "8100:8000"
+    # 2g rather than 1g: the CrewAI sidecar is spawned as a subprocess of this
+    # container, so its memory is charged to this cgroup, not its own. The API
+    # alone idles around 175MB.
+    mem_limit: 2g
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Without this, dispatch_workflow() falls back to running inline, which still
+  # works but gives up mid-flight pause and cancel.
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: prime-worker
+    restart: unless-stopped
+    entrypoint: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=info", "--concurrency=2"]
+    environment:
+      DATABASE_URL: mysql+pymysql://prime:auwmvC0ITiNKu6QKkIRXTT1q@mysql:3306/primeagenticos
+      REDIS_URL: redis://redis:6379/0
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: 6tJiP9bWOcs6bpLWQQ5Rwneh
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: primeagenticos_memory
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_DEFAULT_MODEL: qwen2.5:0.5b
+      SECRET_KEY: 280a2bb998164b83de1926057a4090a910b0781a0d842c520814a451964614ad
+      DEBUG: "false"
+      CELERY_ENABLED: "true"
+      ENVIRONMENT: production
+    # Same reasoning as the backend: a crew dispatched to Celery spawns the
+    # sidecar here instead.
+    mem_limit: 1536m
+    depends_on:
+      - backend
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Inlined into the bundle at build time, so these are the URLs the
+        # browser will call — they must be reachable from outside the host.
+        NEXT_PUBLIC_API_BASE_URL: http://72.60.163.124:8100/api/v1
+        NEXT_PUBLIC_WS_BASE_URL: ws://72.60.163.124:8100/api/v1/ws
+    container_name: prime-frontend
+    restart: unless-stopped
+    ports:
+      - "3100:3000"
+    mem_limit: 320m
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
+  redis_data:
+  neo4j_data:
+  qdrant_data:
+  ollama_data:
+  n8n_data:
+  langflow_data:

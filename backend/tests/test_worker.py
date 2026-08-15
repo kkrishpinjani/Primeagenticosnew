@@ -90,7 +90,7 @@ class TestDispatch:
         assert "queueError" in result
 
     def test_unknown_workflow_still_raises_inline(self, db, execute_request):
-        from fastapi import HTTPException
+        from app.core.errors import HTTPException
 
         with pytest.raises(HTTPException) as exc:
             dispatch_workflow(db, "wf_missing", execute_request())

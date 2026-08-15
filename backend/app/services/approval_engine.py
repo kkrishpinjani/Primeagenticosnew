@@ -1,12 +1,12 @@
 """Approval engine and human-in-the-loop queue.
 
-A decision on an approval that came from a workflow resumes the parked run —
+A decision on an approval that came from a workflow resumes the parked run â€”
 that link is what makes the gate real rather than a status field.
 """
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -140,7 +140,7 @@ class ApprovalEngine:
 
     # ------------------------------------------------------------------ HITL
     def queue(self, db: Session, limit: int = 50) -> list[Approval]:
-        """Open items, most urgent first: Critical → High → Medium → Low, then age."""
+        """Open items, most urgent first: Critical â†’ High â†’ Medium â†’ Low, then age."""
         order = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
         open_items = list(
             db.scalars(

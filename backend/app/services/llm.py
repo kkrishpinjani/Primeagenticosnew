@@ -1,6 +1,6 @@
 """Real LLM inference.
 
-Default provider is Ollama, which runs entirely on the local machine — no API
+Default provider is Ollama, which runs entirely on the local machine â€” no API
 key, no per-token cost, works offline. Anthropic and OpenAI are wired behind the
 same interface for when a key is available.
 
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import httpx
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 
 from app.core.config import settings
 

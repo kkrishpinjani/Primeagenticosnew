@@ -13,7 +13,7 @@ import logging
 import uuid
 
 import httpx
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 
 from app.core.config import settings
 
@@ -27,7 +27,7 @@ def _store_key() -> str:
     One Qdrant collection can be shared by several deployments (a SQLite dev
     run and a MySQL run, say). Without this discriminator their points sit in
     the same index, and a search returns ids that do not exist in the caller's
-    database — the real matches get crowded out by unresolvable neighbours.
+    database â€” the real matches get crowded out by unresolvable neighbours.
     Every point carries the key and every search filters on it.
     """
     return hashlib.sha256(settings.DATABASE_URL.encode()).hexdigest()[:12]
@@ -147,7 +147,7 @@ class QdrantStore:
         """Points belonging to THIS database, or None if Qdrant can't say.
 
         `health()["points"]` counts every deployment sharing the collection, so
-        it over-reports and cannot detect that our own vectors are missing —
+        it over-reports and cannot detect that our own vectors are missing â€”
         which is exactly what happens after the DSN changes and the store key
         with it. This counts behind the same filter `search` applies.
         """

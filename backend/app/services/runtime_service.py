@@ -17,7 +17,7 @@ Two deliberate choices:
 import logging
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 # A run still Running past this is almost certainly wedged, not slow.
 LONG_RUNNING_MINUTES = 15
 
-# Terminal states — nothing further will happen to these runs.
+# Terminal states â€” nothing further will happen to these runs.
 TERMINAL = ("Completed", "Failed", "Cancelled")
 
 # Step status -> runtime status, so the timeline speaks the same language as
@@ -171,7 +171,7 @@ class RuntimeService:
 
     # ---------------------------------------------------------- Executions
     def _progress(self, run: WorkflowRun) -> float:
-        """Fraction of the graph walked, 0–1."""
+        """Fraction of the graph walked, 0â€“1."""
         total = len(run.workflow.nodes or [])
         if run.status == "Completed":
             return 1.0
@@ -195,7 +195,7 @@ class RuntimeService:
         """
         USD for a token count, at the configured rate.
 
-        Returns 0.0 on the default local provider — that is the true marginal
+        Returns 0.0 on the default local provider â€” that is the true marginal
         cost, not a missing value.
         """
         return round(tokens / 1000 * settings.LLM_COST_PER_1K_TOKENS, 4)
@@ -331,7 +331,7 @@ class RuntimeService:
     @staticmethod
     def _memory_utilisation(db: Session) -> dict:
         """
-        Memory *service* utilisation — records stored and how many are indexed.
+        Memory *service* utilisation â€” records stored and how many are indexed.
 
         The gap between the two is what matters operationally: an unembedded
         record is invisible to retrieval, so a falling coverage figure explains
@@ -366,7 +366,7 @@ class RuntimeService:
         finished = completed + failed + by_status.get("Cancelled", 0)
         durations = [r.duration_ms for r in runs if r.duration_ms]
 
-        # Throughput over the trailing hour — the window an operator watches.
+        # Throughput over the trailing hour â€” the window an operator watches.
         hour_ago = _now() - timedelta(hours=1)
         recent = [r for r in runs if r.started_at and r.started_at >= hour_ago]
 

@@ -9,7 +9,7 @@ capability from another process:
 Discovered tools are mirrored into the ordinary `tools` catalogue with a
 `mcp:<server>/<tool>` name, so an agent invokes them through exactly the same
 path as a built-in tool. The MCP hop is a transport detail, not a parallel tool
-system — which means the marketplace, agent bindings and workflow tool nodes all
+system â€” which means the marketplace, agent bindings and workflow tool nodes all
 work with MCP tools for free.
 
 Only the `http` transport is implemented. `stdio` is modelled because the spec
@@ -22,7 +22,7 @@ import time
 from datetime import UTC, datetime
 
 import httpx
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -135,6 +135,7 @@ class MCPService:
             auth_token=payload.authToken,
             enabled=payload.enabled,
             created_by=created_by,
+            version=getattr(payload, "version", "") or "1.0.0",
         )
         db.add(server)
         db.commit()
@@ -167,6 +168,86 @@ class MCPService:
         self._remove_mirrored_tools(db, server)
         db.delete(server)
         db.commit()
+
+    # ------------------------------------- Sprint 7 registration contract
+    #
+    # The Integration Hub sends a single `endpoint` field. Which column that
+    # lands in depends on the transport: an http/https/websocket server has a
+    # URL, a stdio server has a command line. Collapsing them in the UI keeps
+    # one input; splitting them here keeps the existing console, which edits
+    # `url` and `command` separately, working unchanged.
+    @staticmethod
+    def _apply_endpoint(server: MCPServer, transport: str, endpoint: str) -> None:
+        if transport == "stdio":
+            server.command = endpoint
+            server.url = ""
+        else:
+            server.url = endpoint
+            server.command = ""
+
+    def register(self, db: Session, payload, created_by: str = "system") -> MCPServer:
+        if not (payload.name or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="An MCP server needs a name.",
+            )
+        if not (payload.endpoint or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "An MCP server needs an endpoint — a URL for http/https/websocket, "
+                    "or a command line for stdio."
+                ),
+            )
+
+        server = MCPServer(
+            server_id=public_id("mcp"),
+            name=payload.name.strip(),
+            description=payload.description,
+            transport=payload.transport,
+            auth_token=payload.authToken,
+            enabled=payload.enabled,
+            version=payload.version or "1.0.0",
+            created_by=created_by,
+            # Registered, not started. Starting is an explicit action so that
+            # adding a server never fires traffic at it as a side effect.
+            lifecycle="Stopped",
+        )
+        self._apply_endpoint(server, payload.transport, payload.endpoint.strip())
+
+        db.add(server)
+        db.commit()
+        db.refresh(server)
+
+        event_bus.publish(
+            f"MCP server '{server.name}' registered",
+            channel="platform",
+            source="mcp",
+            meta={"serverId": server.server_id},
+        )
+        return server
+
+    def apply(self, db: Session, server_id: str, payload) -> MCPServer:
+        """Update from the Sprint 7 contract, merging rather than replacing."""
+        server = self.get(db, server_id)
+
+        if (payload.name or "").strip():
+            server.name = payload.name.strip()
+        server.description = payload.description
+        server.transport = payload.transport
+        server.enabled = payload.enabled
+        if payload.version:
+            server.version = payload.version
+        if (payload.endpoint or "").strip():
+            self._apply_endpoint(server, payload.transport, payload.endpoint.strip())
+        # Empty means "leave the stored token alone" — the client never receives
+        # it, so saving the form must not be able to erase it.
+        if payload.authToken:
+            server.auth_token = payload.authToken
+
+        db.commit()
+        db.refresh(server)
+        return server
 
     # ------------------------------------------------------------ Discovery
     def _tool_name(self, server: MCPServer, tool_name: str) -> str:
@@ -231,6 +312,14 @@ class MCPService:
         db.commit()
         db.refresh(server)
 
+        # Capability negotiation is best-effort: a server that exposes tools but
+        # not `initialize` is still perfectly usable, so a failure here must not
+        # undo a discovery that succeeded.
+        try:
+            self.capabilities(db, server_id)
+        except Exception:  # noqa: BLE001 - optional metadata
+            log.debug("Capability negotiation failed for %s", server.name, exc_info=True)
+
         event_bus.publish(
             f"Discovered {len(mirrored)} tool(s) on MCP server '{server.name}'",
             channel="platform",
@@ -249,6 +338,11 @@ class MCPService:
         except HTTPException as exc:
             server.status = "Error"
             server.last_error = str(exc.detail)
+            # A server that was Running and has stopped answering is in Error;
+            # one that was never started stays Stopped, because failing to
+            # reach something nobody asked to run is not a fault.
+            if server.lifecycle in ("Running", "Starting"):
+                server.lifecycle = "Error"
             db.commit()
             return {
                 "serverId": server.server_id,
@@ -260,8 +354,156 @@ class MCPService:
         server.status = "Connected"
         server.last_error = None
         server.last_seen_at = _now()
+        if server.lifecycle in ("Error", "Starting") and server.enabled:
+            server.lifecycle = "Running"
         db.commit()
         return {"serverId": server.server_id, "available": True, "latencyMs": elapsed}
+
+    # ---------------------------------------------------------- Lifecycle
+    #
+    # An MCP server reached over HTTP is someone else's process — the platform
+    # cannot fork it. "Start" therefore means: enable the registration, open the
+    # connection, negotiate capabilities and mirror what the server offers.
+    # "Stop" means: disable it and withdraw its mirrored tools, so no agent can
+    # route to a server the operator has taken out of service. Both are real
+    # state changes with real consequences, not a status label being repainted.
+    def start(self, db: Session, server_id: str) -> MCPServer:
+        server = self.get(db, server_id)
+
+        server.enabled = True
+        server.lifecycle = "Starting"
+        db.commit()
+
+        try:
+            self.discover(db, server_id)
+        except HTTPException:
+            server = self.get(db, server_id)
+            server.lifecycle = "Error"
+            db.commit()
+            db.refresh(server)
+            raise
+
+        server = self.get(db, server_id)
+        server.lifecycle = "Running"
+        db.commit()
+        db.refresh(server)
+
+        event_bus.publish(
+            f"MCP server '{server.name}' started",
+            channel="platform",
+            level="success",
+            source="mcp",
+            meta={"serverId": server.server_id},
+        )
+        return server
+
+    def stop(self, db: Session, server_id: str) -> MCPServer:
+        server = self.get(db, server_id)
+
+        server.lifecycle = "Stopping"
+        db.commit()
+
+        # Withdrawing the mirrored tools is the part that makes stopping real:
+        # leaving them would offer agents a route to a server that is meant to
+        # be out of service.
+        removed = self._remove_mirrored_tools(db, server)
+
+        server = self.get(db, server_id)
+        server.enabled = False
+        server.lifecycle = "Stopped"
+        server.status = "Disconnected"
+        server.tool_count = 0
+        db.commit()
+        db.refresh(server)
+
+        event_bus.publish(
+            f"MCP server '{server.name}' stopped — {removed} tool(s) withdrawn",
+            channel="platform",
+            level="warning",
+            source="mcp",
+            meta={"serverId": server.server_id},
+        )
+        return server
+
+    def restart(self, db: Session, server_id: str) -> MCPServer:
+        self.stop(db, server_id)
+        return self.start(db, server_id)
+
+    def capabilities(self, db: Session, server_id: str) -> dict:
+        """Negotiate with the server and record what it advertises.
+
+        `initialize` is the MCP handshake. A server that does not implement it
+        still answers the individual list calls, so the capability set falls
+        back to whichever of tools/resources/prompts actually respond — which is
+        the same question asked a slower way.
+        """
+        server = self.get(db, server_id)
+        advertised: list[str] = []
+
+        try:
+            result = self._rpc(
+                server,
+                "initialize",
+                {
+                    "protocolVersion": "2024-11-05",
+                    "clientInfo": {"name": "PrimeAgenticOS", "version": "1.0.0"},
+                    "capabilities": {},
+                },
+            )
+        except HTTPException:
+            result = {}
+
+        declared = result.get("capabilities") if isinstance(result, dict) else None
+        if isinstance(declared, dict):
+            advertised = sorted(declared.keys())
+
+        server_info = result.get("serverInfo") if isinstance(result, dict) else None
+        if isinstance(server_info, dict) and server_info.get("version"):
+            server.version = str(server_info["version"])[:20]
+
+        resources = self._list_safely(server, "resources/list", "resources")
+        prompts = self._list_safely(server, "prompts/list", "prompts")
+
+        if not advertised:
+            advertised = [
+                name
+                for name, present in (
+                    ("tools", bool(server.discovered_tools)),
+                    ("resources", bool(resources)),
+                    ("prompts", bool(prompts)),
+                )
+                if present
+            ]
+
+        server.capabilities = advertised
+        server.discovered_resources = resources
+        server.discovered_prompts = prompts
+        server.resource_count = len(resources)
+        server.prompt_count = len(prompts)
+        db.commit()
+        db.refresh(server)
+
+        return {
+            "serverId": server.server_id,
+            "capabilities": advertised,
+            "tools": server.discovered_tools or [],
+            "resources": resources,
+            "prompts": prompts,
+        }
+
+    def _list_safely(self, server: MCPServer, method: str, key: str) -> list:
+        """A list call whose absence is not an error.
+
+        `resources/list` and `prompts/list` are optional in the MCP spec, so a
+        server that does not implement them answers with a JSON-RPC error. That
+        means "not offered", not "broken", and must not fail the whole probe.
+        """
+        try:
+            result = self._rpc(server, method)
+        except HTTPException:
+            return []
+        items = result.get(key, [])
+        return items if isinstance(items, list) else []
 
     # ------------------------------------------------------------ Invocation
     def call_tool(
@@ -314,6 +556,40 @@ class MCPService:
             "discoveredTools": server.discovered_tools or [],
             "createdBy": server.created_by,
             "createdAt": server.created_at,
+            "lastSeenAt": server.last_seen_at,
+        }
+
+    def to_integration_out(self, server: MCPServer) -> dict:
+        """The Sprint 7 shape, used by the Integration Hub.
+
+        Separate from `to_out` above because the two contracts differ in one
+        load-bearing way: `status` here is the *lifecycle*, while the existing
+        `/mcp/servers` response keeps returning the connection verdict its
+        console has always rendered. One shape serving both would have meant
+        changing what an existing client receives.
+        """
+        return {
+            "serverId": server.server_id,
+            "name": server.name,
+            "description": server.description,
+            "version": server.version or "1.0.0",
+            # A stdio server is registered by command, not URL; showing the
+            # command is what an operator needs to identify it.
+            "transport": server.transport,
+            "endpoint": server.url or server.command,
+            "status": server.lifecycle or "Stopped",
+            "authenticated": bool(server.auth_token),
+            "capabilities": server.capabilities or [],
+            "toolCount": server.tool_count,
+            "resourceCount": server.resource_count,
+            "promptCount": server.prompt_count,
+            "createdAt": server.created_at,
+            "updatedAt": server.updated_at or server.created_at,
+            "tools": server.discovered_tools or [],
+            "resources": server.discovered_resources or [],
+            "prompts": server.discovered_prompts or [],
+            "enabled": server.enabled,
+            "lastError": server.last_error,
             "lastSeenAt": server.last_seen_at,
         }
 

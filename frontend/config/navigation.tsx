@@ -4,6 +4,7 @@ import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import BuildIcon from '@mui/icons-material/Build';
 import DashboardIcon from '@mui/icons-material/Dashboard';
+import ExtensionIcon from '@mui/icons-material/Extension';
 import HubIcon from '@mui/icons-material/Hub';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import MemoryIcon from '@mui/icons-material/Memory';
@@ -62,6 +63,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Ecosystem',
     items: [
+      { label: 'Integration Hub', href: '/integrations', icon: ExtensionIcon },
       { label: 'Marketplace', href: '/marketplace', icon: StorefrontIcon },
       { label: 'Administration', href: '/admin', icon: AdminPanelSettingsIcon },
       { label: 'Settings', href: '/settings', icon: SettingsIcon },

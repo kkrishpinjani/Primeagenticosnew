@@ -1,20 +1,20 @@
-"""Memory service — vector, semantic and episodic.
+"""Memory service â€” vector, semantic and episodic.
 
 Embeddings are real: text is sent to the local embedding model and the resulting
 768-dim vector is stored in Qdrant. Similarity search is a genuine cosine query
 against that index, not a string match.
 
 The three kinds share one store but mean different things:
-  vector    — raw recalled chunks, the classic RAG payload
-  semantic  — distilled facts the platform believes to be true
-  episodic  — what happened, when: run outcomes and decisions
+  vector    â€” raw recalled chunks, the classic RAG payload
+  semantic  â€” distilled facts the platform believes to be true
+  episodic  â€” what happened, when: run outcomes and decisions
 """
 
 import logging
 import re
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
+from app.core.errors import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -188,8 +188,8 @@ class MemoryService:
         """
         Lexical shortlist, ordered by how many query terms a record contains.
 
-        Vector search misses exact tokens — product codes, surnames, error
-        strings — because an embedding blurs them into the surrounding meaning.
+        Vector search misses exact tokens â€” product codes, surnames, error
+        strings â€” because an embedding blurs them into the surrounding meaning.
         A plain term match catches precisely those cases.
         """
         terms = [t for t in re.split(r"\W+", query.lower()) if len(t) > 2][:8]
@@ -228,7 +228,7 @@ class MemoryService:
 
         `hybrid` blends the two rankings with Reciprocal Rank Fusion, which
         combines orderings without needing the two score scales to be
-        comparable — cosine similarity and term counts are not.
+        comparable â€” cosine similarity and term counts are not.
         """
         # Over-fetch when fusing so the blend has candidates to work with.
         fetch = limit * 3 if hybrid else limit
