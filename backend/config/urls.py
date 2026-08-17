@@ -18,7 +18,7 @@ from core.views import administration as admin_v2
 from core.views import agents, approvals, auth, crews, dashboard
 from core.views import integrations
 from core.views import knowledge as kb
-from core.views import llm, monitoring, platform, runtime, tools, workflows
+from core.views import llm, llmops, monitoring, platform, promptstudio, runtime, tools, workflows
 
 # (route, view) — order is preserved.
 API_ROUTES: list[tuple[str, object]] = [
@@ -265,6 +265,47 @@ API_ROUTES: list[tuple[str, object]] = [
     ("integrations/endpoints", integrations.APIEndpointListView.as_view()),
     ("integrations/endpoints/<str:endpoint_id>/call", integrations.APIEndpointCallView.as_view()),
     ("integrations/endpoints/<str:endpoint_id>", integrations.APIEndpointDetailView.as_view()),
+    # --------------------------------- LLMOps & AI Model Lifecycle (Sprint 8)
+    ("llmops/dashboard", llmops.LLMOpsDashboardView.as_view()),
+    ("llmops/models", llmops.ModelListView.as_view()),
+    ("llmops/models/<str:model_id>", llmops.ModelDetailView.as_view()),
+    ("llmops/deployments", llmops.DeploymentListView.as_view()),
+    ("llmops/deployments/<str:deployment_id>/stop", llmops.DeploymentStopView.as_view()),
+    ("llmops/deployments/<str:deployment_id>/restart", llmops.DeploymentRestartView.as_view()),
+    ("llmops/deployments/<str:deployment_id>", llmops.DeploymentDetailView.as_view()),
+    ("llmops/experiments", llmops.ExperimentListView.as_view()),
+    ("llmops/experiments/<str:experiment_id>/stop", llmops.ExperimentStopView.as_view()),
+    ("llmops/datasets", llmops.DatasetListView.as_view()),
+    ("llmops/datasets/<str:dataset_id>", llmops.DatasetDetailView.as_view()),
+    ("llmops/prompts", llmops.PromptTemplateListView.as_view()),
+    ("llmops/prompts/<str:template_id>/versions", llmops.PromptVersionListView.as_view()),
+    ("llmops/evaluations", llmops.EvaluationListView.as_view()),
+    ("llmops/benchmarks", llmops.BenchmarkListView.as_view()),
+    ("llmops/gpus", llmops.GPUResourceListView.as_view()),
+    # --------------------------------- Prompt Engineering Studio (Sprint 9)
+    ("prompt-studio/dashboard", promptstudio.PromptStudioDashboardView.as_view()),
+    # `prompts/import` is a literal segment shaped exactly like
+    # `prompts/<prompt_id>` — it must be registered first or "import" would
+    # be captured as a prompt id.
+    ("prompt-studio/prompts/import", promptstudio.PromptImportView.as_view()),
+    ("prompt-studio/prompts", promptstudio.PromptListView.as_view()),
+    ("prompt-studio/prompts/<str:prompt_id>/duplicate", promptstudio.PromptDuplicateView.as_view()),
+    ("prompt-studio/prompts/<str:prompt_id>/archive", promptstudio.PromptArchiveView.as_view()),
+    ("prompt-studio/prompts/<str:prompt_id>/export", promptstudio.PromptExportView.as_view()),
+    ("prompt-studio/prompts/<str:prompt_id>/optimize", promptstudio.PromptOptimizeView.as_view()),
+    ("prompt-studio/prompts/<str:prompt_id>", promptstudio.PromptDetailView.as_view()),
+    ("prompt-studio/executions", promptstudio.PromptExecutionListView.as_view()),
+    ("prompt-studio/chains", promptstudio.PromptChainListView.as_view()),
+    ("prompt-studio/chains/<str:chain_id>/steps/reorder", promptstudio.PromptChainStepReorderView.as_view()),
+    ("prompt-studio/chains/<str:chain_id>/steps/<str:step_id>", promptstudio.PromptChainStepDetailView.as_view()),
+    ("prompt-studio/chains/<str:chain_id>/steps", promptstudio.PromptChainStepListView.as_view()),
+    ("prompt-studio/chains/<str:chain_id>/execute", promptstudio.PromptChainExecuteView.as_view()),
+    ("prompt-studio/chains/<str:chain_id>/runs", promptstudio.PromptChainRunListView.as_view()),
+    ("prompt-studio/chains/<str:chain_id>", promptstudio.PromptChainDetailView.as_view()),
+    ("prompt-studio/tests", promptstudio.PromptTestListView.as_view()),
+    ("prompt-studio/analytics", promptstudio.PromptAnalyticsView.as_view()),
+    ("prompt-studio/collections", promptstudio.PromptCollectionListView.as_view()),
+    ("prompt-studio/collections/<str:collection_id>", promptstudio.PromptCollectionDetailView.as_view()),
 ]
 
 # `django-admin/`, not `admin/`: the API already owns `/api/v1/admin/*`, and

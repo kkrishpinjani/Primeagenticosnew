@@ -106,6 +106,7 @@ def init_db() -> None:
     from app.db.seed_admin import seed_admin
     from app.db.seed_integration import seed_integration
     from app.db.seed_knowledge import seed_knowledge
+    from app.db.seed_llmops import seed_llmops
     from app.db.seed_orchestration import seed_orchestration
     from app.db.seed_platform import seed_platform
     from app.db.seed_runtime import seed_runtime
@@ -131,6 +132,7 @@ def init_db() -> None:
         # After `seed_platform`: both write marketplace listings, and this one
         # adds the Sprint 7 asset types alongside the original four kinds.
         seed_integration(db)
+        seed_llmops(db)
 
 
 if __name__ == "__main__":

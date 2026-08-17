@@ -31,7 +31,27 @@ from app.models.knowledge import (
     KnowledgeDocument,
     RetrievalEvaluation,
 )
+from app.models.llmops import (
+    AIModel,
+    Dataset,
+    EvaluationRun,
+    Experiment,
+    GPUResource,
+    ModelDeployment,
+    PromptTemplate,
+    PromptVersion,
+)
 from app.models.memory import MemoryEntry
+from app.models.promptstudio import (
+    Prompt,
+    PromptChain,
+    PromptChainRun,
+    PromptChainStep,
+    PromptCollection,
+    PromptExecution,
+    PromptOptimization,
+    PromptTest,
+)
 from app.models.runtime import RuntimeAlert, RuntimeLog, TraceSpan
 from app.models.platform import ApiKey, AuditLog, MarketplaceListing, MCPServer
 from app.models.user import Organization, Role, User
@@ -67,6 +87,22 @@ __all__ = [
     "KnowledgeBase",
     "KnowledgeDocument",
     "RetrievalEvaluation",
+    "AIModel",
+    "Dataset",
+    "EvaluationRun",
+    "Experiment",
+    "GPUResource",
+    "ModelDeployment",
+    "PromptTemplate",
+    "PromptVersion",
+    "Prompt",
+    "PromptChain",
+    "PromptChainRun",
+    "PromptChainStep",
+    "PromptCollection",
+    "PromptExecution",
+    "PromptOptimization",
+    "PromptTest",
     "MemoryEntry",
     "RuntimeAlert",
     "RuntimeLog",

@@ -8,7 +8,9 @@ import ExtensionIcon from '@mui/icons-material/Extension';
 import HubIcon from '@mui/icons-material/Hub';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import MemoryIcon from '@mui/icons-material/Memory';
+import ModelTrainingIcon from '@mui/icons-material/ModelTraining';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
+import PsychologyIcon from '@mui/icons-material/Psychology';
 import SchemaIcon from '@mui/icons-material/Schema';
 import SettingsIcon from '@mui/icons-material/Settings';
 import SpeedIcon from '@mui/icons-material/Speed';
@@ -58,6 +60,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Knowledge Studio', href: '/knowledge', icon: LibraryBooksIcon },
       { label: 'Memory', href: '/memory', icon: MemoryIcon },
       { label: 'GraphRAG', href: '/graphrag', icon: SchemaIcon },
+    ],
+  },
+  {
+    heading: 'LLMOps',
+    items: [
+      { label: 'LLMOps Center', href: '/llmops', icon: ModelTrainingIcon },
+      { label: 'Prompt Studio', href: '/prompt-studio', icon: PsychologyIcon },
     ],
   },
   {

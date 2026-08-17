@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(winget install --id Python.Python.3.12 -e --source winget --accept-package-agreements --accept-source-agreements)",
+      "PowerShell(Get-CimInstance Win32_Process -Filter \"Name like 'python%'\")",
+      "PowerShell(Stop-Process -Id 24448 -Force -ErrorAction SilentlyContinue)",
+      "PowerShell(& \"C:\\\\Users\\\\Vansh\\\\Desktop\\\\Primeagenticos\\\\backend\\\\venv\\\\Scripts\\\\python.exe\" \"C:\\\\Users\\\\Vansh\\\\Desktop\\\\Primeagenticos\\\\backend\\\\manage.py\" check --database default)",
+      "PowerShell(winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements)",
+      "PowerShell(Get-CimInstance Win32_Process -Filter \"Name like 'node%'\")",
+      "PowerShell(Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -ErrorAction SilentlyContinue)",
+      "PowerShell(Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux -ErrorAction SilentlyContinue)",
+      "PowerShell(Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction SilentlyContinue)",
+      "PowerShell(wsl --status 2>&1)",
+      "PowerShell(wsl --install --no-distribution 2>&1)"
+    ]
+  }
+}
