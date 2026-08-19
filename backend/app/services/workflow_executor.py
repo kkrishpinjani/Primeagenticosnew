@@ -174,7 +174,10 @@ class WorkflowExecutor:
                 return done("No agent bound to this node", ok=False)
             try:
                 result = agent_factory.execute(
-                    db, agent.agent_id, AgentExecutionRequest(input=run.input or label)
+                    db,
+                    agent.agent_id,
+                    AgentExecutionRequest(input=run.input or label),
+                    triggered_by=f"workflow:{run.run_id}",
                 )
                 return done(
                     f"{agent.name}: {result.toolCalls} tool call(s), "

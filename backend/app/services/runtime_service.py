@@ -506,6 +506,32 @@ class RuntimeService:
 
         return raised
 
+    def raise_alert(
+        self,
+        db: Session,
+        *,
+        fingerprint: str,
+        severity: str,
+        title: str,
+        description: str,
+        source: str,
+        run_id: str | None = None,
+        workflow_id: str | None = None,
+    ) -> RuntimeAlert | None:
+        """Public entry point for other services (e.g. `guardrail_service`) to
+        raise an alert through the same deduplicated-by-fingerprint path the
+        runtime's own alert evaluation uses."""
+        return self._raise_alert(
+            db,
+            fingerprint=fingerprint,
+            severity=severity,
+            title=title,
+            description=description,
+            source=source,
+            run_id=run_id,
+            workflow_id=workflow_id,
+        )
+
     def alerts(
         self, db: Session, include_acknowledged: bool = False, limit: int = 100
     ) -> list[RuntimeAlert]:

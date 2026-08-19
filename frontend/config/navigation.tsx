@@ -4,6 +4,7 @@ import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import BuildIcon from '@mui/icons-material/Build';
 import DashboardIcon from '@mui/icons-material/Dashboard';
+import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import ExtensionIcon from '@mui/icons-material/Extension';
 import HubIcon from '@mui/icons-material/Hub';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
@@ -16,6 +17,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import SpeedIcon from '@mui/icons-material/Speed';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import StorefrontIcon from '@mui/icons-material/Storefront';
+import TroubleshootIcon from '@mui/icons-material/Troubleshoot';
 
 export interface NavItem {
   label: string;
@@ -52,6 +54,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Approvals', href: '/approvals', icon: AssignmentTurnedInIcon },
       { label: 'Runtime Ops', href: '/runtime', icon: SpeedIcon },
       { label: 'Monitoring', href: '/monitoring', icon: MonitorHeartIcon },
+      { label: 'Observability', href: '/observability', icon: TroubleshootIcon },
     ],
   },
   {
@@ -67,6 +70,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'LLMOps Center', href: '/llmops', icon: ModelTrainingIcon },
       { label: 'Prompt Studio', href: '/prompt-studio', icon: PsychologyIcon },
+      { label: 'Evaluation Center', href: '/evaluation', icon: EmojiEventsIcon },
     ],
   },
   {

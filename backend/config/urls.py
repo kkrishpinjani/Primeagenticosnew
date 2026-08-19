@@ -16,9 +16,10 @@ from django.urls import path
 
 from core.views import administration as admin_v2
 from core.views import agents, approvals, auth, crews, dashboard
+from core.views import eval_center
 from core.views import integrations
 from core.views import knowledge as kb
-from core.views import llm, llmops, monitoring, platform, promptstudio, runtime, tools, workflows
+from core.views import llm, llmops, monitoring, observability, platform, promptstudio, runtime, tools, workflows
 
 # (route, view) — order is preserved.
 API_ROUTES: list[tuple[str, object]] = [
@@ -306,6 +307,51 @@ API_ROUTES: list[tuple[str, object]] = [
     ("prompt-studio/analytics", promptstudio.PromptAnalyticsView.as_view()),
     ("prompt-studio/collections", promptstudio.PromptCollectionListView.as_view()),
     ("prompt-studio/collections/<str:collection_id>", promptstudio.PromptCollectionDetailView.as_view()),
+    # ------------------------- AI Observability & Reliability Center (Sprint 10)
+    ("observability/dashboard", observability.ObservabilityDashboardView.as_view()),
+    ("observability/search", observability.ObservabilitySearchView.as_view()),
+    ("observability/traces", observability.TraceListView.as_view()),
+    ("observability/traces/<str:trace_id>/spans", observability.TraceSpansView.as_view()),
+    ("observability/traces/<str:trace_id>/timeline", observability.TraceTimelineView.as_view()),
+    ("observability/traces/<str:trace_id>/export", observability.TraceExportView.as_view()),
+    ("observability/traces/<str:trace_id>", observability.TraceDetailView.as_view()),
+    ("observability/sessions", observability.ReplaySessionListView.as_view()),
+    (
+        "observability/sessions/<str:session_id>/replay",
+        observability.ReplaySessionReplayView.as_view(),
+    ),
+    ("observability/costs", observability.CostMetricListView.as_view()),
+    ("observability/tokens", observability.TokenMetricListView.as_view()),
+    ("observability/safety", observability.SafetyEventListView.as_view()),
+    ("observability/guardrails", observability.GuardrailViolationListView.as_view()),
+    ("observability/alerts", observability.ObservabilityAlertListView.as_view()),
+    (
+        "observability/alerts/<str:alert_id>/acknowledge",
+        observability.ObservabilityAlertAcknowledgeView.as_view(),
+    ),
+    ("observability/audit", observability.ObservabilityAuditView.as_view()),
+    # --------------------------- AI Evaluation & Benchmarking Center (Sprint 11)
+    # A distinct `eval-center` prefix — `evaluation/*` is already owned by
+    # Sprint 4/5's knowledge-retrieval evaluation (see `app/models/eval_center.py`).
+    ("eval-center/dashboard", eval_center.EvalDashboardView.as_view()),
+    ("eval-center/search", eval_center.EvalSearchView.as_view()),
+    ("eval-center/datasets", eval_center.EvalDatasetListView.as_view()),
+    ("eval-center/datasets/<str:dataset_id>", eval_center.EvalDatasetDetailView.as_view()),
+    ("eval-center/runs", eval_center.EvalRunListView.as_view()),
+    ("eval-center/runs/<str:run_id>/cancel", eval_center.EvalRunCancelView.as_view()),
+    ("eval-center/runs/<str:run_id>/scorecard", eval_center.EvalRunScorecardView.as_view()),
+    ("eval-center/runs/<str:run_id>", eval_center.EvalRunDetailView.as_view()),
+    ("eval-center/benchmarks", eval_center.EvalBenchmarkListView.as_view()),
+    (
+        "eval-center/benchmarks/<str:benchmark_id>/results",
+        eval_center.EvalBenchmarkResultsView.as_view(),
+    ),
+    ("eval-center/experiments", eval_center.EvalExperimentListView.as_view()),
+    ("eval-center/scorecards", eval_center.EvalScorecardListView.as_view()),
+    ("eval-center/leaderboard", eval_center.EvalLeaderboardView.as_view()),
+    ("eval-center/reports", eval_center.EvalReportListView.as_view()),
+    ("eval-center/reports/<str:report_id>/export", eval_center.EvalReportExportView.as_view()),
+    ("eval-center/reports/<str:report_id>", eval_center.EvalReportDetailView.as_view()),
 ]
 
 # `django-admin/`, not `admin/`: the API already owns `/api/v1/admin/*`, and

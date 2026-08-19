@@ -160,7 +160,17 @@ class AgentRun(Base):
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     tool_calls: Mapped[int] = mapped_column(Integer, default=0)
     tokens_used: Mapped[int] = mapped_column(Integer, default=0)
+    # Split is only known on the native engine, which reads it straight off the
+    # provider response. Left null on langchain/deepagents rather than guessed.
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+    # Null for a run started directly (Agent Studio "Execute"). Set to
+    # "workflow:<run_id>" or "crew:<crew_id>" when this run was spawned as a
+    # step of something larger, so the Observability Center can fold it into
+    # the parent's trace instead of double-counting it as its own.
+    triggered_by: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
 
     agent: Mapped[Agent] = relationship(back_populates="runs")

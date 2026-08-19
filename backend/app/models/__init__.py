@@ -41,7 +41,17 @@ from app.models.llmops import (
     PromptTemplate,
     PromptVersion,
 )
+from app.models.eval_center import (
+    Benchmark,
+    BenchmarkResult,
+    EvalExperiment,
+    EvalRun,
+    EvaluationDataset,
+    EvaluationReport,
+    QualityScorecard,
+)
 from app.models.memory import MemoryEntry
+from app.models.observability import GuardrailViolation, SafetyEvent
 from app.models.promptstudio import (
     Prompt,
     PromptChain,
@@ -103,7 +113,16 @@ __all__ = [
     "PromptExecution",
     "PromptOptimization",
     "PromptTest",
+    "Benchmark",
+    "BenchmarkResult",
+    "EvalExperiment",
+    "EvalRun",
+    "EvaluationDataset",
+    "EvaluationReport",
+    "QualityScorecard",
     "MemoryEntry",
+    "GuardrailViolation",
+    "SafetyEvent",
     "RuntimeAlert",
     "RuntimeLog",
     "TraceSpan",

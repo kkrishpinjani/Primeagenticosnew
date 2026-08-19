@@ -198,7 +198,13 @@ class AgentFactory:
         )
 
     def _persist_run(
-        self, db: Session, agent: Agent, request: AgentExecutionRequest, outcome
+        self,
+        db: Session,
+        agent: Agent,
+        request: AgentExecutionRequest,
+        outcome,
+        *,
+        triggered_by: str | None = None,
     ) -> AgentExecutionResult:
         """Record a run and fold it into the agent's stats.
 
@@ -214,7 +220,8 @@ class AgentFactory:
             duration_ms=outcome.durationMs,
             tool_calls=outcome.toolCalls,
             tokens_used=outcome.tokensUsed,
-            error=outcome.error,
+            # LangChain/DeepAgents do not report the prompt/completion split.
+            triggered_by=triggered_by,
         )
         db.add(run)
 
@@ -246,8 +253,19 @@ class AgentFactory:
         return schemas, by_key
 
     def execute(
-        self, db: Session, agent_id: str, request: AgentExecutionRequest
+        self,
+        db: Session,
+        agent_id: str,
+        request: AgentExecutionRequest,
+        *,
+        triggered_by: str | None = None,
     ) -> AgentExecutionResult:
+        """
+        `triggered_by` names the caller that spawned this run — e.g.
+        `"workflow:<run_id>"` or `"crew:<crew_id>"` — so the Observability
+        Center can fold it into the parent's trace instead of double-counting
+        it as a standalone one. Left `None` for a direct Agent Studio run.
+        """
         agent = self.get(db, agent_id)
 
         if agent.status == "Disabled":
@@ -270,7 +288,7 @@ class AgentFactory:
             outcome = langchain_agents.execute(
                 db, agent, request.input, agent.engine, model, self._system_prompt(agent)
             )
-            return self._persist_run(db, agent, request, outcome)
+            return self._persist_run(db, agent, request, outcome, triggered_by=triggered_by)
 
         schemas, by_key = self._offered_tools(agent)
 
@@ -397,7 +415,10 @@ class AgentFactory:
             duration_ms=duration,
             tool_calls=len(trace),
             tokens_used=tokens,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
             error=error,
+            triggered_by=triggered_by,
         )
         db.add(run)
 

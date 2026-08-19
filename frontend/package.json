@@ -2,7 +2,7 @@
   "name": "primeagenticos",
   "version": "0.1.0",
   "private": true,
-  "description": "PrimeAgenticOS \u2014 Enterprise Agentic AI Operations Console",
+  "description": "PrimeAgenticOS — Enterprise Agentic AI Operations Console",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
@@ -21,8 +21,9 @@
     "@mui/material": "^7.0.2",
     "@mui/material-nextjs": "^7.0.2",
     "@mui/x-data-grid": "^7.28.3",
-    "@xyflow/react": "^12.11.2",
+    "@xyflow/react": "^12.11.3",
     "axios": "^1.8.4",
+    "dagre": "^0.8.5",
     "framer-motion": "^11.18.2",
     "lucide-react": "^0.487.0",
     "next": "^15.3.0",
@@ -37,6 +38,7 @@
   "devDependencies": {
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.2",
+    "@types/dagre": "^0.7.54",
     "@types/node": "^22.14.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

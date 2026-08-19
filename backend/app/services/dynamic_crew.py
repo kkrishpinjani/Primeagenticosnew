@@ -165,7 +165,10 @@ class DynamicCrew:
 
                 try:
                     result = agent_factory.execute(
-                        db, agent.agent_id, AgentExecutionRequest(input=prompt)
+                        db,
+                        agent.agent_id,
+                        AgentExecutionRequest(input=prompt),
+                        triggered_by=f"crew:{crew.crew_id}",
                     )
                 except HTTPException as exc:
                     # A member that cannot run (disabled, missing) is a failed STEP,
