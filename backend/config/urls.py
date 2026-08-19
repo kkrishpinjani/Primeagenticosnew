@@ -16,12 +16,14 @@ from django.urls import path
 
 from core.views import administration as admin_v2
 from core.views import agents, approvals, auth, crews, dashboard
+from core.views import dataops
 from core.views import eval_center
 from core.views import finops
 from core.views import governance
 from core.views import integrations
 from core.views import knowledge as kb
 from core.views import llm, llmops, monitoring, observability, platform, promptstudio, runtime, tools, workflows
+from core.views import security
 
 # (route, view) — order is preserved.
 API_ROUTES: list[tuple[str, object]] = [
@@ -383,6 +385,38 @@ API_ROUTES: list[tuple[str, object]] = [
     ("eval-center/reports", eval_center.EvalReportListView.as_view()),
     ("eval-center/reports/<str:report_id>/export", eval_center.EvalReportExportView.as_view()),
     ("eval-center/reports/<str:report_id>", eval_center.EvalReportDetailView.as_view()),
+    # --------------------------- AI Security Operations (AISecOps) (Sprint 14)
+    ("security/dashboard", security.SecurityDashboardView.as_view()),
+    ("security/prompt/findings", security.PromptFindingsView.as_view()),
+    ("security/prompt/pii", security.PiiFindingsView.as_view()),
+    ("security/model-api", security.ModelApiSecurityView.as_view()),
+    ("security/runtime/alerts/<str:alert_id>/acknowledge", security.RuntimeAlertAcknowledgeView.as_view()),
+    ("security/runtime/alerts", security.RuntimeAlertsView.as_view()),
+    ("security/integrations", security.IntegrationSecurityView.as_view()),
+    ("security/policies/<str:policy_id>", security.SecurityPolicyDetailView.as_view()),
+    ("security/policies", security.SecurityPolicyListView.as_view()),
+    ("security/incidents/<str:incident_id>", security.SecurityIncidentDetailView.as_view()),
+    ("security/incidents", security.SecurityIncidentListView.as_view()),
+    ("security/reports/<str:report_id>/export", security.SecurityReportExportView.as_view()),
+    ("security/reports/<str:report_id>", security.SecurityReportDetailView.as_view()),
+    ("security/reports", security.SecurityReportListView.as_view()),
+    # ------------------------- AI DataOps & Enterprise Data Platform (Sprint 15)
+    ("dataops/dashboard", dataops.DataOpsDashboardView.as_view()),
+    ("dataops/search", dataops.DataOpsSearchView.as_view()),
+    ("dataops/assets/<str:asset_id>", dataops.DataAssetDetailView.as_view()),
+    ("dataops/assets", dataops.DataAssetListView.as_view()),
+    ("dataops/pipelines/<str:pipeline_id>/run", dataops.PipelineRunView.as_view()),
+    ("dataops/pipelines/<str:pipeline_id>", dataops.PipelineDetailView.as_view()),
+    ("dataops/pipelines", dataops.PipelineListView.as_view()),
+    ("dataops/quality", dataops.QualityMetricsView.as_view()),
+    ("dataops/lineage", dataops.LineageView.as_view()),
+    ("dataops/semantic/<str:object_id>", dataops.SemanticObjectDetailView.as_view()),
+    ("dataops/semantic", dataops.SemanticObjectListView.as_view()),
+    ("dataops/vectorization/<str:job_id>/run", dataops.VectorizationRunView.as_view()),
+    ("dataops/vectorization", dataops.VectorizationListView.as_view()),
+    ("dataops/reports/<str:report_id>/export", dataops.DataOpsReportExportView.as_view()),
+    ("dataops/reports/<str:report_id>", dataops.DataOpsReportDetailView.as_view()),
+    ("dataops/reports", dataops.DataOpsReportListView.as_view()),
 ]
 
 # `django-admin/`, not `admin/`: the API already owns `/api/v1/admin/*`, and

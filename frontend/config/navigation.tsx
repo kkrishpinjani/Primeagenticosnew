@@ -15,9 +15,11 @@ import ModelTrainingIcon from '@mui/icons-material/ModelTraining';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import PsychologyIcon from '@mui/icons-material/Psychology';
 import SchemaIcon from '@mui/icons-material/Schema';
+import SecurityIcon from '@mui/icons-material/Security';
 import SettingsIcon from '@mui/icons-material/Settings';
 import SpeedIcon from '@mui/icons-material/Speed';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
+import StorageIcon from '@mui/icons-material/Storage';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import TroubleshootIcon from '@mui/icons-material/Troubleshoot';
 
@@ -80,6 +82,8 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'AI Governance', href: '/governance', icon: GavelIcon },
       { label: 'AI FinOps', href: '/finops', icon: AttachMoneyIcon },
+      { label: 'AI Security', href: '/security', icon: SecurityIcon },
+      { label: 'AI DataOps', href: '/dataops', icon: StorageIcon },
     ],
   },
   {

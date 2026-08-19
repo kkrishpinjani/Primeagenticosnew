@@ -50,6 +50,7 @@ from app.models.eval_center import (
     EvaluationReport,
     QualityScorecard,
 )
+from app.models.dataops import DataAsset, DataOpsReport, DataPipeline, SemanticObject as DataOpsSemanticObject
 from app.models.finops import Budget as FinOpsBudget, FinOpsReport
 from app.models.governance import (
     ComplianceControl,
@@ -72,6 +73,7 @@ from app.models.promptstudio import (
     PromptTest,
 )
 from app.models.runtime import RuntimeAlert, RuntimeLog, TraceSpan
+from app.models.security import SecurityIncident, SecurityPolicy, SecurityReport
 from app.models.platform import ApiKey, AuditLog, MarketplaceListing, MCPServer
 from app.models.user import Organization, Role, User
 from app.models.workflow import Approval, EventRecord, Workflow, WorkflowRun
@@ -135,6 +137,10 @@ __all__ = [
     "GovernanceReport",
     "ModelApproval",
     "Risk",
+    "DataAsset",
+    "DataOpsReport",
+    "DataPipeline",
+    "DataOpsSemanticObject",
     "FinOpsBudget",
     "FinOpsReport",
     "MemoryEntry",
@@ -143,6 +149,9 @@ __all__ = [
     "RuntimeAlert",
     "RuntimeLog",
     "TraceSpan",
+    "SecurityIncident",
+    "SecurityPolicy",
+    "SecurityReport",
     "ApiKey",
     "AuditLog",
     "MarketplaceListing",
