@@ -150,6 +150,29 @@ class InfrastructureService:
         gpu.allocated_memory_gb = max(0.0, gpu.allocated_memory_gb - amount_gb)
         db.commit()
 
+    def costs(self, db: Session) -> list[dict]:
+        """FinOps view of the same real GPU inventory `list()` already tracks.
+        `cost` is honestly `0.0` — this is local hardware with no cloud bill
+        behind it, not a placeholder for a number nobody has."""
+        results = []
+        for gpu in self.list(db):
+            utilization = (
+                min(100.0, round((gpu.allocated_memory_gb / gpu.memory_gb) * 100, 1))
+                if gpu.memory_gb
+                else 0.0
+            )
+            results.append(
+                {
+                    "infrastructureId": gpu.gpu_id,
+                    "resourceType": "GPU",
+                    "resourceName": gpu.name,
+                    "utilizationPercent": utilization,
+                    "cost": 0.0,
+                    "provider": gpu.vendor,
+                }
+            )
+        return results
+
     def to_out(self, gpu: GPUResource) -> dict:
         utilization = min(100.0, round((gpu.allocated_memory_gb / gpu.memory_gb) * 100, 1)) if gpu.memory_gb else 0.0
         temperature = round(IDLE_TEMPERATURE_C + (utilization / 100) * MAX_TEMPERATURE_RISE_C, 1)

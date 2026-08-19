@@ -50,6 +50,15 @@ from app.models.eval_center import (
     EvaluationReport,
     QualityScorecard,
 )
+from app.models.finops import Budget as FinOpsBudget, FinOpsReport
+from app.models.governance import (
+    ComplianceControl,
+    ComplianceFramework,
+    GovernancePolicy,
+    GovernanceReport,
+    ModelApproval,
+    Risk,
+)
 from app.models.memory import MemoryEntry
 from app.models.observability import GuardrailViolation, SafetyEvent
 from app.models.promptstudio import (
@@ -120,6 +129,14 @@ __all__ = [
     "EvaluationDataset",
     "EvaluationReport",
     "QualityScorecard",
+    "ComplianceControl",
+    "ComplianceFramework",
+    "GovernancePolicy",
+    "GovernanceReport",
+    "ModelApproval",
+    "Risk",
+    "FinOpsBudget",
+    "FinOpsReport",
     "MemoryEntry",
     "GuardrailViolation",
     "SafetyEvent",

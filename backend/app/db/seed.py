@@ -106,6 +106,7 @@ def init_db() -> None:
     from app.db.seed_admin import seed_admin
     from app.db.seed_integration import seed_integration
     from app.db.seed_knowledge import seed_knowledge
+    from app.db.seed_governance import seed_governance
     from app.db.seed_llmops import seed_llmops
     from app.db.seed_orchestration import seed_orchestration
     from app.db.seed_platform import seed_platform
@@ -133,6 +134,8 @@ def init_db() -> None:
         # adds the Sprint 7 asset types alongside the original four kinds.
         seed_integration(db)
         seed_llmops(db)
+        # After seed_llmops: opens a real approval gate per registered model.
+        seed_governance(db)
 
 
 if __name__ == "__main__":

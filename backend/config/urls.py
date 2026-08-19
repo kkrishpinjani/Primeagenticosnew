@@ -17,6 +17,8 @@ from django.urls import path
 from core.views import administration as admin_v2
 from core.views import agents, approvals, auth, crews, dashboard
 from core.views import eval_center
+from core.views import finops
+from core.views import governance
 from core.views import integrations
 from core.views import knowledge as kb
 from core.views import llm, llmops, monitoring, observability, platform, promptstudio, runtime, tools, workflows
@@ -283,6 +285,35 @@ API_ROUTES: list[tuple[str, object]] = [
     ("llmops/evaluations", llmops.EvaluationListView.as_view()),
     ("llmops/benchmarks", llmops.BenchmarkListView.as_view()),
     ("llmops/gpus", llmops.GPUResourceListView.as_view()),
+
+    ("governance/dashboard", governance.GovernanceDashboardView.as_view()),
+    ("governance/policies", governance.PolicyListView.as_view()),
+    ("governance/policies/<str:policy_id>", governance.PolicyDetailView.as_view()),
+    ("governance/risks", governance.RiskListView.as_view()),
+    ("governance/risks/<str:risk_id>", governance.RiskDetailView.as_view()),
+    ("governance/compliance", governance.ComplianceView.as_view()),
+    ("governance/approvals/<str:approval_id>/approve", governance.ApprovalApproveView.as_view()),
+    ("governance/approvals/<str:approval_id>/reject", governance.ApprovalRejectView.as_view()),
+    ("governance/approvals", governance.ApprovalListView.as_view()),
+    ("governance/evidence", governance.AuditEvidenceListView.as_view()),
+    ("governance/assets", governance.AssetListView.as_view()),
+    ("governance/model-cards", governance.ModelCardListView.as_view()),
+    ("governance/reports/<str:report_id>", governance.GovernanceReportDetailView.as_view()),
+    ("governance/reports", governance.GovernanceReportListView.as_view()),
+
+    ("finops/dashboard", finops.FinOpsDashboardView.as_view()),
+    ("finops/summary", finops.CostSummaryView.as_view()),
+    ("finops/token-usage", finops.TokenUsageView.as_view()),
+    ("finops/model-costs", finops.ModelCostView.as_view()),
+    ("finops/agent-costs", finops.AgentCostView.as_view()),
+    ("finops/infrastructure", finops.InfrastructureCostView.as_view()),
+    ("finops/budgets/<str:budget_id>", finops.BudgetDetailView.as_view()),
+    ("finops/budgets", finops.BudgetListView.as_view()),
+    ("finops/chargebacks", finops.ChargebackListView.as_view()),
+    ("finops/recommendations", finops.OptimizationListView.as_view()),
+    ("finops/forecasts", finops.CapacityForecastView.as_view()),
+    ("finops/reports/<str:report_id>", finops.FinOpsReportDetailView.as_view()),
+    ("finops/reports", finops.FinOpsReportListView.as_view()),
     # --------------------------------- Prompt Engineering Studio (Sprint 9)
     ("prompt-studio/dashboard", promptstudio.PromptStudioDashboardView.as_view()),
     # `prompts/import` is a literal segment shaped exactly like

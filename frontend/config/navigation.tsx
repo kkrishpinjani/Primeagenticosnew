@@ -3,6 +3,8 @@ import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import BuildIcon from '@mui/icons-material/Build';
+import GavelIcon from '@mui/icons-material/Gavel';
+import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import ExtensionIcon from '@mui/icons-material/Extension';
@@ -71,6 +73,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'LLMOps Center', href: '/llmops', icon: ModelTrainingIcon },
       { label: 'Prompt Studio', href: '/prompt-studio', icon: PsychologyIcon },
       { label: 'Evaluation Center', href: '/evaluation', icon: EmojiEventsIcon },
+    ],
+  },
+  {
+    heading: 'Governance',
+    items: [
+      { label: 'AI Governance', href: '/governance', icon: GavelIcon },
+      { label: 'AI FinOps', href: '/finops', icon: AttachMoneyIcon },
     ],
   },
   {
