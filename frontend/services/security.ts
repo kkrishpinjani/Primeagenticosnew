@@ -9,12 +9,15 @@
 
 import { get, post, put, remove } from '@/services/api';
 import type {
+  GuardrailViolation,
+  GuardrailViolationResponse,
   IntegrationSecurity,
   ModelApiSecurity,
   PiiFindingResponse,
   PromptFinding,
   PromptFindingResponse,
   PromptRisk,
+  PromptScanResult,
   RuntimeThreatAlert,
   RuntimeThreatAlertResponse,
   SecurityDashboard,
@@ -46,6 +49,18 @@ class SecurityService {
 
   async modelApiSecurity(): Promise<ModelApiSecurity> {
     return get<ModelApiSecurity>('/security/model-api');
+  }
+
+  async scanPrompt(prompt: string): Promise<PromptScanResult> {
+    return post<PromptScanResult>('/security/prompt/scan', { prompt });
+  }
+
+  async violations(): Promise<GuardrailViolation[]> {
+    return (await get<GuardrailViolationResponse>('/security/prompt/violations')).violations;
+  }
+
+  async resolveViolation(violationId: string): Promise<GuardrailViolation> {
+    return post<GuardrailViolation>(`/security/prompt/violations/${violationId}/resolve`, {});
   }
 
   /* ===================================================== Runtime Threats */

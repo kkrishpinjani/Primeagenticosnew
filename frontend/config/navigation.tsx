@@ -3,6 +3,8 @@ import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import BuildIcon from '@mui/icons-material/Build';
+import EngineeringIcon from '@mui/icons-material/Engineering';
+import ScienceIcon from '@mui/icons-material/Science';
 import GavelIcon from '@mui/icons-material/Gavel';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import DashboardIcon from '@mui/icons-material/Dashboard';
@@ -75,6 +77,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'LLMOps Center', href: '/llmops', icon: ModelTrainingIcon },
       { label: 'Prompt Studio', href: '/prompt-studio', icon: PsychologyIcon },
       { label: 'Evaluation Center', href: '/evaluation', icon: EmojiEventsIcon },
+      { label: 'Research Studio', href: '/experiments', icon: ScienceIcon },
     ],
   },
   {
@@ -84,6 +87,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'AI FinOps', href: '/finops', icon: AttachMoneyIcon },
       { label: 'AI Security', href: '/security', icon: SecurityIcon },
       { label: 'AI DataOps', href: '/dataops', icon: StorageIcon },
+      { label: 'Platform Engineering', href: '/platform-engineering', icon: EngineeringIcon },
     ],
   },
   {

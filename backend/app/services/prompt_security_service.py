@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import HTTPException, status
 from app.models.governance import ModelApproval
 from app.models.llmops import AIModel, EvaluationRun, ModelDeployment
 from app.models.observability import SafetyEvent
@@ -75,6 +76,30 @@ class PromptSecurityService:
             "toxicFindings": toxic,
             "unresolvedViolations": len(unresolved),
         }
+
+    def scan_prompt(self, prompt_text: str) -> dict:
+        """On-demand scan of arbitrary text through the same real regex/
+        keyword scanner `guardrail_service.scan_recent()` runs against real
+        agent/workflow content — nothing here is simulated, and nothing is
+        persisted (this is a what-if check, not a real run)."""
+        raw_findings = guardrail_service.scan_text(prompt_text)
+        findings = [
+            {"category": category, "severity": severity, "message": message}
+            for category, severity, message in raw_findings
+        ]
+        return {"safe": len(findings) == 0, "findings": findings}
+
+    def violations(self, db: Session) -> list[dict]:
+        return [guardrail_service.violation_out(v) for v in guardrail_service.violations(db)]
+
+    def resolve_violation(self, db: Session, violation_id: str, user: str) -> dict:
+        violation = guardrail_service.resolve(db, violation_id, user)
+        if not violation:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Violation '{violation_id}' was not found",
+            )
+        return guardrail_service.violation_out(violation)
 
     def model_api_security(self, db: Session) -> dict:
         api_keys = list(db.scalars(select(ApiKey)))

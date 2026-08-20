@@ -41,6 +41,7 @@ function SecurityContent() {
     promptRisk,
     piiFindings,
     modelApiSecurity,
+    violations,
     runtimeAlerts,
     integrations,
     policies,
@@ -50,6 +51,8 @@ function SecurityContent() {
     refreshing,
     error,
     refresh,
+    scanPrompt,
+    resolveViolation,
     acknowledgeAlert,
     createPolicy,
     updatePolicy,
@@ -129,6 +132,9 @@ function SecurityContent() {
                   risk={promptRisk}
                   piiFindings={piiFindings}
                   modelApiSecurity={modelApiSecurity}
+                  violations={violations}
+                  onScanPrompt={scanPrompt}
+                  onResolveViolation={resolveViolation}
                 />
               )}
 

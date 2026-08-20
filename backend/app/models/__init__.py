@@ -52,6 +52,8 @@ from app.models.eval_center import (
 )
 from app.models.dataops import DataAsset, DataOpsReport, DataPipeline, SemanticObject as DataOpsSemanticObject
 from app.models.finops import Budget as FinOpsBudget, FinOpsReport
+from app.models.platform_engineering import PlatformEngineeringReport, PlatformPipeline
+from app.models.research import ABTest, ExperimentRun, HyperparameterTrial, ResearchExperiment, ResearchReport
 from app.models.governance import (
     ComplianceControl,
     ComplianceFramework,
@@ -143,6 +145,13 @@ __all__ = [
     "DataOpsSemanticObject",
     "FinOpsBudget",
     "FinOpsReport",
+    "PlatformEngineeringReport",
+    "PlatformPipeline",
+    "ABTest",
+    "ExperimentRun",
+    "HyperparameterTrial",
+    "ResearchExperiment",
+    "ResearchReport",
     "MemoryEntry",
     "GuardrailViolation",
     "SafetyEvent",

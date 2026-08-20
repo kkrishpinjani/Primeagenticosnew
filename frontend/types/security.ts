@@ -190,6 +190,34 @@ export interface SecurityIncident {
   resolvedAt?: string | null;
 }
 
+/* ------------------------------------------------------ Guardrail Violations */
+
+export interface GuardrailViolation {
+  violationId: string;
+  traceId?: string | null;
+  rule: string;
+  severity: SecuritySeverity;
+  actionTaken: string;
+  resolved: boolean;
+}
+
+export interface GuardrailViolationResponse {
+  violations: GuardrailViolation[];
+}
+
+/* ------------------------------------------------------------- Prompt Scan */
+
+export interface PromptScanFinding {
+  category: string;
+  severity: SecuritySeverity;
+  message: string;
+}
+
+export interface PromptScanResult {
+  safe: boolean;
+  findings: PromptScanFinding[];
+}
+
 /* ================================================================== Report */
 
 export interface SecurityReport {

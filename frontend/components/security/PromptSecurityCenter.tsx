@@ -2,18 +2,23 @@
 
 import * as React from 'react';
 import ApiIcon from '@mui/icons-material/Api';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import GppMaybeIcon from '@mui/icons-material/GppMaybe';
 import KeyIcon from '@mui/icons-material/Key';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PsychologyAltIcon from '@mui/icons-material/PsychologyAlt';
 import SecurityIcon from '@mui/icons-material/Security';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import {
+  Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
   Divider,
   Grid,
+  IconButton,
   LinearProgress,
   Paper,
   Stack,
@@ -22,17 +27,22 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 
 import { EmptyState } from '@/components/common/StateViews';
-import type { ModelApiSecurity, PromptFinding, PromptRisk } from '@/types/security';
+import type { GuardrailViolation, ModelApiSecurity, PromptFinding, PromptRisk, PromptScanResult } from '@/types/security';
 
 interface PromptSecurityCenterProps {
   findings: PromptFinding[];
   risk: PromptRisk | null;
   piiFindings: PromptFinding[];
   modelApiSecurity: ModelApiSecurity | null;
+  violations: GuardrailViolation[];
+  onScanPrompt(prompt: string): Promise<PromptScanResult>;
+  onResolveViolation(violationId: string): Promise<void>;
 }
 
 function severityColor(severity: string): 'default' | 'info' | 'warning' | 'error' {
@@ -89,13 +99,90 @@ function FindingsTable({ findings, emptyLabel }: { findings: PromptFinding[]; em
   );
 }
 
-export default function PromptSecurityCenter({ findings, risk, piiFindings, modelApiSecurity }: PromptSecurityCenterProps) {
+export default function PromptSecurityCenter({
+  findings,
+  risk,
+  piiFindings,
+  modelApiSecurity,
+  violations,
+  onScanPrompt,
+  onResolveViolation,
+}: PromptSecurityCenterProps) {
+  const [prompt, setPrompt] = React.useState('');
+  const [scanning, setScanning] = React.useState(false);
+  const [result, setResult] = React.useState<PromptScanResult | null>(null);
+  const [resolving, setResolving] = React.useState<string | null>(null);
+
+  async function runScan() {
+    if (!prompt.trim()) return;
+    setScanning(true);
+    try {
+      setResult(await onScanPrompt(prompt));
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function resolve(violationId: string) {
+    setResolving(violationId);
+    try {
+      await onResolveViolation(violationId);
+    } finally {
+      setResolving(null);
+    }
+  }
+
   return (
     <Stack spacing={3}>
       <Box display="flex" justifyContent="space-between" alignItems="center">
         <Typography variant="h6">Prompt &amp; Model Security</Typography>
         <Chip icon={<PsychologyAltIcon />} label="Guardrail-backed detection" color="primary" />
       </Box>
+
+      <Card>
+        <CardContent>
+          <Typography variant="h6">Scan a Prompt</Typography>
+          <Divider sx={{ my: 2 }} />
+          <Stack spacing={2}>
+            <Typography variant="body2" color="text.secondary">
+              Runs real text through the same regex/keyword guardrail scanner that inspects live agent and
+              workflow runs — nothing here is simulated, and nothing is persisted; it's a what-if check.
+            </Typography>
+            <TextField
+              multiline
+              rows={4}
+              fullWidth
+              label="Prompt"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+            <Box>
+              <Button variant="contained" startIcon={<PlayArrowIcon />} disabled={scanning || !prompt.trim()} onClick={() => void runScan()}>
+                {scanning ? 'Scanning…' : 'Scan Prompt'}
+              </Button>
+            </Box>
+            {result && (
+              <Alert severity={result.safe ? 'success' : 'warning'} icon={result.safe ? <CheckCircleIcon /> : <GppMaybeIcon />}>
+                {result.safe ? (
+                  'No prompt injection, jailbreak, toxicity, PII, or secret patterns detected.'
+                ) : (
+                  <Stack spacing={1}>
+                    <Typography fontWeight={700}>{result.findings.length} finding(s):</Typography>
+                    {result.findings.map((f, i) => (
+                      <Stack key={i} direction="row" spacing={1} alignItems="center">
+                        <Chip size="small" color={severityColor(f.severity)} label={f.severity} />
+                        <Typography variant="body2">
+                          {f.category} — {f.message}
+                        </Typography>
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
+              </Alert>
+            )}
+          </Stack>
+        </CardContent>
+      </Card>
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, md: 4 }}>
@@ -164,6 +251,64 @@ export default function PromptSecurityCenter({ findings, risk, piiFindings, mode
           <Typography variant="h6">Secrets &amp; PII Scanner</Typography>
           <Divider sx={{ my: 2 }} />
           <FindingsTable findings={piiFindings} emptyLabel="No PII, credential, or sensitive-data findings from the guardrail scanner." />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Typography variant="h6">Guardrail Violations</Typography>
+          <Divider sx={{ my: 2 }} />
+          {violations.length === 0 ? (
+            <EmptyState title="No violations" description="Medium-severity-or-higher findings that need review or resolution appear here." dense />
+          ) : (
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Rule</TableCell>
+                  <TableCell>Severity</TableCell>
+                  <TableCell>Action Taken</TableCell>
+                  <TableCell>Trace</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell align="right">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {violations.map((v) => (
+                  <TableRow key={v.violationId} hover>
+                    <TableCell>{v.rule}</TableCell>
+                    <TableCell>
+                      <Chip size="small" color={severityColor(v.severity)} label={v.severity} />
+                    </TableCell>
+                    <TableCell>{v.actionTaken}</TableCell>
+                    <TableCell>
+                      <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
+                        {v.traceId ?? '—'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      {v.resolved ? <Chip size="small" color="success" label="Resolved" /> : <Chip size="small" color="warning" label="Open" />}
+                    </TableCell>
+                    <TableCell align="right">
+                      {!v.resolved && (
+                        <Tooltip title="Resolve">
+                          <span>
+                            <IconButton
+                              size="small"
+                              color="success"
+                              disabled={resolving === v.violationId}
+                              onClick={() => void resolve(v.violationId)}
+                            >
+                              <CheckCircleIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
 

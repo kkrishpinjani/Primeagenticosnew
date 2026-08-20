@@ -5,10 +5,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import securityService from '@/services/security';
 
 import type {
+  GuardrailViolation,
   IntegrationSecurity,
   ModelApiSecurity,
   PromptFinding,
   PromptRisk,
+  PromptScanResult,
   RuntimeThreatAlert,
   SecurityDashboard,
   SecurityIncident,
@@ -22,6 +24,7 @@ export interface UseSecurityResult {
   promptRisk: PromptRisk | null;
   piiFindings: PromptFinding[];
   modelApiSecurity: ModelApiSecurity | null;
+  violations: GuardrailViolation[];
   runtimeAlerts: RuntimeThreatAlert[];
   integrations: IntegrationSecurity | null;
   policies: SecurityPolicy[];
@@ -32,6 +35,8 @@ export interface UseSecurityResult {
   error: string | null;
 
   refresh(): Promise<void>;
+  scanPrompt(prompt: string): Promise<PromptScanResult>;
+  resolveViolation(violationId: string): Promise<void>;
   acknowledgeAlert(alertId: string): Promise<void>;
   createPolicy(policy: Partial<SecurityPolicy>): Promise<void>;
   updatePolicy(policyId: string, policy: Partial<SecurityPolicy>): Promise<void>;
@@ -48,6 +53,7 @@ export function useSecurity(): UseSecurityResult {
   const [promptRisk, setPromptRisk] = useState<PromptRisk | null>(null);
   const [piiFindings, setPiiFindings] = useState<PromptFinding[]>([]);
   const [modelApiSecurity, setModelApiSecurity] = useState<ModelApiSecurity | null>(null);
+  const [violations, setViolations] = useState<GuardrailViolation[]>([]);
   const [runtimeAlerts, setRuntimeAlerts] = useState<RuntimeThreatAlert[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationSecurity | null>(null);
   const [policies, setPolicies] = useState<SecurityPolicy[]>([]);
@@ -68,12 +74,13 @@ export function useSecurity(): UseSecurityResult {
       setRefreshing(true);
       setError(null);
 
-      const [dashboard, promptData, piiFindings, modelApiSecurity, runtimeAlerts, integrations, policies, incidents, reports] =
+      const [dashboard, promptData, piiFindings, modelApiSecurity, violations, runtimeAlerts, integrations, policies, incidents, reports] =
         await Promise.all([
           securityService.dashboard(),
           securityService.promptFindings(),
           securityService.piiFindings(),
           securityService.modelApiSecurity(),
+          securityService.violations(),
           securityService.runtimeAlerts(),
           securityService.integrations(),
           securityService.policies(),
@@ -86,6 +93,7 @@ export function useSecurity(): UseSecurityResult {
       setPromptRisk(promptData.risk);
       setPiiFindings(piiFindings);
       setModelApiSecurity(modelApiSecurity);
+      setViolations(violations);
       setRuntimeAlerts(runtimeAlerts);
       setIntegrations(integrations);
       setPolicies(policies);
@@ -104,6 +112,16 @@ export function useSecurity(): UseSecurityResult {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const scanPrompt = useCallback(async (prompt: string) => securityService.scanPrompt(prompt), []);
+
+  const resolveViolation = useCallback(
+    async (violationId: string) => {
+      await securityService.resolveViolation(violationId);
+      await refresh();
+    },
+    [refresh],
+  );
 
   const acknowledgeAlert = useCallback(
     async (alertId: string) => {
@@ -175,6 +193,7 @@ export function useSecurity(): UseSecurityResult {
     promptRisk,
     piiFindings,
     modelApiSecurity,
+    violations,
     runtimeAlerts,
     integrations,
     policies,
@@ -184,6 +203,8 @@ export function useSecurity(): UseSecurityResult {
     refreshing,
     error,
     refresh,
+    scanPrompt,
+    resolveViolation,
     acknowledgeAlert,
     createPolicy,
     updatePolicy,

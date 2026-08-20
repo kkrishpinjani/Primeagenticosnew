@@ -13,6 +13,7 @@ from rest_framework.response import Response
 
 from app.models.security import SecurityIncident, SecurityPolicy
 from app.schemas.security import (
+    PromptScanRequest,
     SecurityIncidentRequest,
     SecurityPolicyRequest,
     SecurityReportRequest,
@@ -113,6 +114,26 @@ class PiiFindingsView(SecurityView):
 class ModelApiSecurityView(SecurityView):
     def get(self, request):
         return Response(prompt_security_service.model_api_security(self.db))
+
+
+class PromptScanView(SecurityView):
+    def post(self, request):
+        payload = parse(PromptScanRequest, request)
+        if not payload.prompt.strip():
+            return Response(
+                {"detail": "A prompt is required to scan."}, status=status.HTTP_422_UNPROCESSABLE_ENTITY
+            )
+        return Response(prompt_security_service.scan_prompt(payload.prompt))
+
+
+class GuardrailViolationsView(SecurityView):
+    def get(self, request):
+        return Response({"violations": prompt_security_service.violations(self.db)})
+
+
+class GuardrailViolationResolveView(AdminSecurityView):
+    def post(self, request, violation_id):
+        return Response(prompt_security_service.resolve_violation(self.db, violation_id, self.actor))
 
 
 # ================================================================= Runtime Threat

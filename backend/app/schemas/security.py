@@ -203,6 +203,36 @@ class SecurityIncidentRequest(BaseModel):
     lessonsLearned: str = ""
 
 
+# ------------------------------------------------------------- Guardrail Violations
+class GuardrailViolationOut(BaseModel):
+    violationId: str
+    traceId: str | None = None
+    rule: str
+    severity: SecuritySeverity
+    actionTaken: str
+    resolved: bool
+
+
+class GuardrailViolationResponse(BaseModel):
+    violations: list[GuardrailViolationOut]
+
+
+# ------------------------------------------------------------------- Prompt Scan
+class PromptScanRequest(BaseModel):
+    prompt: str = Field(default="", max_length=8000)
+
+
+class PromptScanFindingOut(BaseModel):
+    category: str
+    severity: SecuritySeverity
+    message: str
+
+
+class PromptScanResultOut(BaseModel):
+    safe: bool
+    findings: list[PromptScanFindingOut]
+
+
 # --------------------------------------------------------------------- Report
 class SecurityReportOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)

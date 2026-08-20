@@ -21,8 +21,10 @@ from core.views import eval_center
 from core.views import finops
 from core.views import governance
 from core.views import integrations
+from core.views import platform_engineering
 from core.views import knowledge as kb
 from core.views import llm, llmops, monitoring, observability, platform, promptstudio, runtime, tools, workflows
+from core.views import research
 from core.views import security
 
 # (route, view) — order is preserved.
@@ -316,6 +318,34 @@ API_ROUTES: list[tuple[str, object]] = [
     ("finops/forecasts", finops.CapacityForecastView.as_view()),
     ("finops/reports/<str:report_id>", finops.FinOpsReportDetailView.as_view()),
     ("finops/reports", finops.FinOpsReportListView.as_view()),
+
+    ("platform-engineering/dashboard", platform_engineering.PlatformEngineeringDashboardView.as_view()),
+    ("platform-engineering/pipelines/<str:pipeline_id>/run", platform_engineering.PipelineRunView.as_view()),
+    ("platform-engineering/pipelines/<str:pipeline_id>/cancel", platform_engineering.PipelineCancelView.as_view()),
+    ("platform-engineering/pipelines/<str:pipeline_id>", platform_engineering.PipelineDetailView.as_view()),
+    ("platform-engineering/pipelines", platform_engineering.PipelineListView.as_view()),
+    ("platform-engineering/repositories/<str:repository_id>/sync", platform_engineering.GitRepositorySyncView.as_view()),
+    ("platform-engineering/repositories", platform_engineering.GitRepositoryListView.as_view()),
+    ("platform-engineering/deployments/<str:deployment_id>/deploy", platform_engineering.DeploymentDeployView.as_view()),
+    ("platform-engineering/deployments/<str:deployment_id>/rollback", platform_engineering.DeploymentRollbackView.as_view()),
+    ("platform-engineering/deployments", platform_engineering.DeploymentListView.as_view()),
+    ("platform-engineering/clusters/<str:cluster_id>/refresh", platform_engineering.KubernetesClusterRefreshView.as_view()),
+    ("platform-engineering/clusters", platform_engineering.KubernetesClusterListView.as_view()),
+    ("platform-engineering/reports/<str:report_id>", platform_engineering.PlatformEngineeringReportDetailView.as_view()),
+    ("platform-engineering/reports", platform_engineering.PlatformEngineeringReportListView.as_view()),
+    ("research/dashboard", research.ResearchDashboardView.as_view()),
+    ("research/experiments/<str:experiment_id>/run", research.ExperimentRunView.as_view()),
+    ("research/experiments/<str:experiment_id>/archive", research.ExperimentArchiveView.as_view()),
+    ("research/experiments/<str:experiment_id>", research.ExperimentDetailView.as_view()),
+    ("research/experiments", research.ExperimentListView.as_view()),
+    ("research/runs", research.ExperimentRunListView.as_view()),
+    ("research/hyperparameter-trials", research.HyperparameterTrialListView.as_view()),
+    ("research/prompt-variants", research.PromptVariantListView.as_view()),
+    ("research/dataset-versions", research.DatasetVersionListView.as_view()),
+    ("research/ab-tests/<str:test_id>/run", research.ABTestRunView.as_view()),
+    ("research/ab-tests", research.ABTestListView.as_view()),
+    ("research/reports/<str:report_id>", research.ExperimentReportDetailView.as_view()),
+    ("research/reports", research.ExperimentReportListView.as_view()),
     # --------------------------------- Prompt Engineering Studio (Sprint 9)
     ("prompt-studio/dashboard", promptstudio.PromptStudioDashboardView.as_view()),
     # `prompts/import` is a literal segment shaped exactly like
@@ -390,6 +420,9 @@ API_ROUTES: list[tuple[str, object]] = [
     ("security/prompt/findings", security.PromptFindingsView.as_view()),
     ("security/prompt/pii", security.PiiFindingsView.as_view()),
     ("security/model-api", security.ModelApiSecurityView.as_view()),
+    ("security/prompt/scan", security.PromptScanView.as_view()),
+    ("security/prompt/violations/<str:violation_id>/resolve", security.GuardrailViolationResolveView.as_view()),
+    ("security/prompt/violations", security.GuardrailViolationsView.as_view()),
     ("security/runtime/alerts/<str:alert_id>/acknowledge", security.RuntimeAlertAcknowledgeView.as_view()),
     ("security/runtime/alerts", security.RuntimeAlertsView.as_view()),
     ("security/integrations", security.IntegrationSecurityView.as_view()),
