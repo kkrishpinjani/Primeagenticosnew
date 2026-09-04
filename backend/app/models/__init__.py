@@ -11,7 +11,7 @@ from app.models.admin import (
     role_permissions,
     user_roles,
 )
-from app.models.agent import Agent, AgentRun, Crew, CrewMember, Tool, agent_tools
+from app.models.agent import Agent, AgentRun, Crew, CrewMember, CrewTask, Tool, agent_tools
 from app.models.integration import (
     APIEndpoint,
     AssetInstallation,
@@ -51,6 +51,22 @@ from app.models.eval_center import (
     QualityScorecard,
 )
 from app.models.dataops import DataAsset, DataOpsReport, DataPipeline, SemanticObject as DataOpsSemanticObject
+from app.models.dify import (
+    DifyApplication,
+    DifyAuditEvent,
+    DifyExecution,
+    DifyGovernanceConfig,
+    DifyKnowledgeBase,
+    DifyKnowledgeDocument,
+)
+from app.models.dspy import (
+    DspyDataset,
+    DspyEvaluationRun,
+    DspyExecution,
+    DspyOptimizationRun,
+    DspyProgram,
+    DspySignature,
+)
 from app.models.finops import Budget as FinOpsBudget, FinOpsReport
 from app.models.platform_engineering import PlatformEngineeringReport, PlatformPipeline
 from app.models.research import ABTest, ExperimentRun, HyperparameterTrial, ResearchExperiment, ResearchReport
@@ -62,7 +78,23 @@ from app.models.governance import (
     ModelApproval,
     Risk,
 )
+from app.models.marketplace_hub import (
+    HubAsset,
+    HubAssetVersion,
+    HubCertification,
+    HubCollection,
+    HubCollectionItem,
+    HubInstallation,
+    HubRating,
+    HubReport,
+)
 from app.models.memory import MemoryEntry
+from app.models.n8n import (
+    N8nAuditEvent,
+    N8nConnection,
+    N8nExecutionRecord,
+    N8nGovernanceConfig,
+)
 from app.models.observability import GuardrailViolation, SafetyEvent
 from app.models.promptstudio import (
     Prompt,
@@ -104,6 +136,7 @@ __all__ = [
     "AgentRun",
     "Crew",
     "CrewMember",
+    "CrewTask",
     "Tool",
     "Chatflow",
     "DocumentChunk",
@@ -143,6 +176,18 @@ __all__ = [
     "DataOpsReport",
     "DataPipeline",
     "DataOpsSemanticObject",
+    "DifyApplication",
+    "DifyAuditEvent",
+    "DifyExecution",
+    "DifyGovernanceConfig",
+    "DifyKnowledgeBase",
+    "DifyKnowledgeDocument",
+    "DspyDataset",
+    "DspyEvaluationRun",
+    "DspyExecution",
+    "DspyOptimizationRun",
+    "DspyProgram",
+    "DspySignature",
     "FinOpsBudget",
     "FinOpsReport",
     "PlatformEngineeringReport",
@@ -152,7 +197,19 @@ __all__ = [
     "HyperparameterTrial",
     "ResearchExperiment",
     "ResearchReport",
+    "HubAsset",
+    "HubAssetVersion",
+    "HubCertification",
+    "HubCollection",
+    "HubCollectionItem",
+    "HubInstallation",
+    "HubRating",
+    "HubReport",
     "MemoryEntry",
+    "N8nAuditEvent",
+    "N8nConnection",
+    "N8nExecutionRecord",
+    "N8nGovernanceConfig",
     "GuardrailViolation",
     "SafetyEvent",
     "RuntimeAlert",

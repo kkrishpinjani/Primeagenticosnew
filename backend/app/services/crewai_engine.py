@@ -15,12 +15,13 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from threading import Lock
 
 from app.core.errors import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.agent import Crew
+from app.models.agent import AgentRun, Crew, public_id
 from app.schemas.agent import CrewExecutionResult, CrewStepResult
 from app.services.event_bus import event_bus
 
@@ -41,6 +42,11 @@ RESULT_END = "<<<PRIMEAGENTIC_RESULT_END>>>"
 
 class CrewAIEngine:
     # -------------------------------------------------------------- Status
+    def __init__(self) -> None:
+        self._status_cache: dict | None = None
+        self._status_cached_at: float = 0.0
+        self._status_lock = Lock()
+
     def _python(self) -> Path | None:
         for candidate in (SIDECAR_PYTHON, SIDECAR_PYTHON_POSIX):
             if candidate.exists():
@@ -51,7 +57,24 @@ class CrewAIEngine:
     def available(self) -> bool:
         return self._python() is not None and RUNNER.exists()
 
+    # Every status() call spawns a fresh interpreter to `import crewai` — real,
+    # not cosmetic, but expensive enough (a full Python + CrewAI import) that a
+    # single dashboard render calling it twice (once for the CrewAI pillar's
+    # own dashboard, once via the pre-existing /llm/engines) doubles a
+    # multi-second cost for no new information. Cached for a short TTL; still
+    # a genuine live probe on every cache miss, never a fabricated result.
+    STATUS_TTL_SECONDS = 60.0
+
     def status(self) -> dict:
+        with self._status_lock:
+            if self._status_cache is not None and (time.monotonic() - self._status_cached_at) < self.STATUS_TTL_SECONDS:
+                return self._status_cache
+            fresh = self._probe_status()
+            self._status_cache = fresh
+            self._status_cached_at = time.monotonic()
+            return fresh
+
+    def _probe_status(self) -> dict:
         interpreter = self._python()
         if not interpreter:
             return {
@@ -100,6 +123,11 @@ class CrewAIEngine:
         # against the brief and handed to each member, so both engines ground
         # their answers in the same context.
         recalled = agent_factory._recall(db, brief) if crew.shared_memory else ""
+        # Optional per-member task template (see CrewTask's docstring on
+        # app.models.agent). Absent for any member that has none, in which
+        # case the description/expected output below are synthesised exactly
+        # as they always were.
+        tasks_by_agent = {t.agent_pk: t for t in crew.tasks if t.agent_pk}
 
         for member in members:
             agent = member.agent
@@ -141,6 +169,12 @@ class CrewAIEngine:
             if recalled:
                 description = f"{recalled}\n\n---\n\n{description}"
 
+            task = tasks_by_agent.get(agent.id)
+            if task and task.description:
+                description = f"{task.description}\n\n{description}"
+            if task and task.expected_output:
+                expected = task.expected_output
+
             tasks.append(
                 {
                     "agentKey": key,
@@ -156,6 +190,7 @@ class CrewAIEngine:
         )
 
         return {
+            "crewName": crew.name,
             "model": model,
             "baseUrl": settings.OLLAMA_BASE_URL,
             "process": crew.execution_order
@@ -273,6 +308,26 @@ class CrewAIEngine:
                     success=raw.get("success", False),
                 )
             )
+            # The native engine leaves a real AgentRun per step via
+            # agent_factory.execute(); this sidecar path bypasses that
+            # entirely, so without this a CrewAI-engine crew run left no
+            # trail in Execution History/Insights even though it really ran.
+            # Token usage is not measurable per task from CrewAI, so 0 is
+            # reported honestly rather than an invented split of the total.
+            if member is not None:
+                db.add(
+                    AgentRun(
+                        run_id=public_id("run"),
+                        agent_pk=member.agent.id,
+                        input=(raw.get("description") or brief)[:4000],
+                        output=raw.get("output", ""),
+                        success=raw.get("success", False),
+                        duration_ms=raw.get("durationMs") or 0,
+                        tool_calls=0,
+                        tokens_used=0,
+                        triggered_by=f"crew:{crew.crew_id}",
+                    )
+                )
 
         # Disabled members produce an explicit skipped step, as in the native engine.
         for member in crew.members:

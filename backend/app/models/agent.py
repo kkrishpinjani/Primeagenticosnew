@@ -143,6 +143,41 @@ class Crew(Base):
         order_by="CrewMember.position",
         lazy="selectin",
     )
+    tasks: Mapped[list["CrewTask"]] = relationship(
+        back_populates="crew",
+        cascade="all, delete-orphan",
+        order_by="CrewTask.position",
+        lazy="selectin",
+    )
+
+
+class CrewTask(Base):
+    """A reusable task template for one crew member.
+
+    Real CrewAI's own object model has explicit Tasks (description +
+    expected output), unlike this app's original crew loop, which synthesised
+    a task string at run time from the brief and the member's role. A task
+    row here is an *optional* override: when a member has no `CrewTask`, both
+    engines fall back to the original synthesised behaviour untouched.
+    """
+
+    __tablename__ = "crew_tasks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    crew_pk: Mapped[int] = mapped_column(ForeignKey("crews.id", ondelete="CASCADE"))
+    agent_pk: Mapped[int | None] = mapped_column(ForeignKey("agents.id"), nullable=True)
+
+    name: Mapped[str] = mapped_column(String(140), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    expected_output: Mapped[str] = mapped_column(Text, default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    crew: Mapped[Crew] = relationship(back_populates="tasks")
+    agent: Mapped[Agent | None] = relationship(lazy="joined")
 
 
 class AgentRun(Base):

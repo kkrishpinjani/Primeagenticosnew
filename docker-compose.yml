@@ -113,6 +113,47 @@ services:
     volumes:
       - langflow_data:/app/langflow
 
+  # Real, self-hosted CrewAI-UI (github.com/amazingnerd/CrewAI-UI) — a
+  # separate, disconnected community app (own Postgres, Gemini-only), linked
+  # from the sidebar the same way Dify/n8n are. Ships no upstream Dockerfile;
+  # see crewai-ui/Dockerfile for why it needs both Node and Python in one
+  # image. GEMINI_API_KEY must be set in your shell or a root .env file
+  # (see .env.example) — without it every mission fails at the LLM call.
+  crewai-ui-db:
+    image: postgres:16-alpine
+    container_name: prime-crewai-ui-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: crew_ai_visualizer
+    ports:
+      - "5433:5432"
+    volumes:
+      - crewai_ui_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  crewai-ui:
+    build:
+      context: ./crewai-ui
+      dockerfile: Dockerfile
+    container_name: prime-crewai-ui
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@crewai-ui-db:5432/crew_ai_visualizer?schema=public
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
+    ports:
+      - "3003:3000"
+    depends_on:
+      crewai-ui-db:
+        condition: service_healthy
+
   backend:
     build:
       context: ./backend
@@ -165,3 +206,4 @@ volumes:
   ollama_data:
   n8n_data:
   langflow_data:
+  crewai_ui_db_data:

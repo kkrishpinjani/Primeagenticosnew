@@ -119,6 +119,28 @@ the CrewAI option is simply disabled in the UI.
 | Speed (1 agent, local 7B) | ~8s | ~20s |
 | Library | this app | real `crewai` |
 
+### 0c. DSPy engine (optional, isolated)
+
+The fourth platform pillar: **DSPy** (`/dspy`, `/dspy/console`) — programmatic
+LM pipelines built from a typed signature, a module (Predict/ChainOfThought/
+ReAct/ProgramOfThought) and a real teleprompter optimizer, all run against the
+real Stanford DSPy library. Like CrewAI, DSPy is a Python framework with no
+self-hostable web product to link to, so it runs the same way: isolated in its
+own virtualenv, driven as a subprocess.
+
+```bash
+cd backend
+python -m venv .venv-dspy
+.venv-dspy\Scripts\pip install dspy optuna sqlalchemy httpx PyMySQL
+```
+
+`optuna` is required by the `MIPROv2` optimizer only; the others
+(`BootstrapFewShot`, `BootstrapFewShotWithRandomSearch`, `COPRO`) do not need
+it, but installing it up front keeps every optimizer option available in the
+UI. Check with `GET /api/v1/dspy/engine/status`; if the sidecar is missing,
+program execution/evaluation/optimization fail honestly with a 503 rather
+than faking a result.
+
 ### 1. Backend → http://localhost:8000
 
 ```bash

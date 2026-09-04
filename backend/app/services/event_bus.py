@@ -84,19 +84,31 @@ class EventBus:
         except Exception:  # noqa: BLE001 - telemetry must not break the caller
             log.warning("Failed to persist event to event_records", exc_info=True)
 
-    def since(self, seq: int, limit: int = 100) -> list[dict]:
-        """Events with a sequence number greater than `seq`, oldest first."""
+    def since(self, seq: int, limit: int = 100, channel: str | None = None) -> list[dict]:
+        """Events with a sequence number greater than `seq`, oldest first.
+
+        `channel` is an optional post-filter applied before truncating to
+        `limit`, so a caller asking for one channel's events isn't starved by
+        unrelated traffic filling the window. Every existing caller omits it
+        and sees the unfiltered stream, unchanged.
+        """
         with self._lock:
             snapshot = list(self._events)
-        return [e for e in snapshot if e["seq"] > seq][-limit:]
+        matching = [e for e in snapshot if e["seq"] > seq]
+        if channel is not None:
+            matching = [e for e in matching if e["channel"] == channel]
+        return matching[-limit:]
 
     def latest_seq(self) -> int:
         with self._lock:
             return self._events[-1]["seq"] if self._events else 0
 
-    def recent(self, limit: int = 60) -> list[dict]:
+    def recent(self, limit: int = 60, channel: str | None = None) -> list[dict]:
         with self._lock:
-            return list(self._events)[-limit:]
+            snapshot = list(self._events)
+        if channel is not None:
+            snapshot = [e for e in snapshot if e["channel"] == channel]
+        return snapshot[-limit:]
 
 
 event_bus = EventBus()

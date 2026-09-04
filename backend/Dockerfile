@@ -13,18 +13,26 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-# CrewAI is installed into its own interpreter at /app/.venv-crewai, never the
-# main environment: alongside the API's dependencies it silently upgrades
-# starlette past the pin the service layer needs, and pip's dry run does not
-# surface the conflict. app/services/crewai_engine.py looks for exactly this
-# path and probes it with a real `import crewai`, so the import check below is
-# what makes the engine report itself available rather than merely present.
-# Both installs run before build-essential is dropped, since wheels compile.
+# CrewAI and DSPy are each installed into their own interpreter
+# (/app/.venv-crewai, /app/.venv-dspy), never the main environment — CrewAI's
+# dependency tree silently upgrades starlette past the pin the service layer
+# needs, and pip's dry run does not surface the conflict; DSPy is kept
+# isolated on the same precedent even though it has not shown a concrete
+# conflict, so the API's own dependency set never has to account for either
+# framework's churn. app/services/crewai_engine.py and app/services/
+# dspy_engine.py each look for exactly their own path and probe it with a
+# real import, so the checks below are what make each engine report itself
+# available rather than merely present. All installs run before
+# build-essential is dropped, since wheels compile.
 RUN pip install --no-cache-dir -r requirements.txt \
     && python -m venv .venv-crewai \
     && .venv-crewai/bin/pip install --no-cache-dir \
          crewai sqlalchemy httpx pypdf python-docx PyMySQL \
     && .venv-crewai/bin/python -c "import crewai; print('crewai', crewai.__version__)" \
+    && python -m venv .venv-dspy \
+    && .venv-dspy/bin/pip install --no-cache-dir \
+         dspy optuna sqlalchemy httpx PyMySQL \
+    && .venv-dspy/bin/python -c "import dspy; print('dspy', dspy.__version__)" \
     && apt-get purge -y --auto-remove build-essential
 
 COPY . .

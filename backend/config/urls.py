@@ -16,7 +16,10 @@ from django.urls import path
 
 from core.views import administration as admin_v2
 from core.views import agents, approvals, auth, crews, dashboard
+from core.views import crewai
 from core.views import dataops
+from core.views import dify
+from core.views import dspy
 from core.views import eval_center
 from core.views import finops
 from core.views import governance
@@ -24,6 +27,8 @@ from core.views import integrations
 from core.views import platform_engineering
 from core.views import knowledge as kb
 from core.views import llm, llmops, monitoring, observability, platform, promptstudio, runtime, tools, workflows
+from core.views import marketplace
+from core.views import n8n
 from core.views import research
 from core.views import security
 
@@ -450,6 +455,130 @@ API_ROUTES: list[tuple[str, object]] = [
     ("dataops/reports/<str:report_id>/export", dataops.DataOpsReportExportView.as_view()),
     ("dataops/reports/<str:report_id>", dataops.DataOpsReportDetailView.as_view()),
     ("dataops/reports", dataops.DataOpsReportListView.as_view()),
+    # --------------------- Embedded Dify AI Application Studio (Sprint 20)
+    # `dify` (via `connector_service.py`'s catalogue) and the single
+    # env-configured `dify_client` (Workflow Studio's "dify" node,
+    # `llm/integrations`) predate this block and are untouched — nothing
+    # below reuses either path.
+    ("dify/dashboard", dify.DifyDashboardView.as_view()),
+    ("dify/search", dify.DifySearchView.as_view()),
+    ("dify/models", dify.DifyModelListView.as_view()),
+    ("dify/workflows", dify.DifyWorkflowListView.as_view()),
+    ("dify/apps/<str:app_id>/publish", dify.DifyAppPublishView.as_view()),
+    ("dify/apps/<str:app_id>/disable", dify.DifyAppDisableView.as_view()),
+    ("dify/apps/<str:app_id>/invoke", dify.DifyAppInvokeView.as_view()),
+    ("dify/apps/<str:app_id>/governance/submit", dify.DifyAppGovernanceSubmitView.as_view()),
+    ("dify/apps/<str:app_id>/governance", dify.DifyAppGovernanceView.as_view()),
+    ("dify/apps/<str:app_id>", dify.DifyAppDetailView.as_view()),
+    ("dify/apps", dify.DifyAppListView.as_view()),
+    ("dify/executions/<str:execution_id>/stop", dify.DifyExecutionStopView.as_view()),
+    ("dify/executions/<str:execution_id>", dify.DifyExecutionDetailView.as_view()),
+    ("dify/executions", dify.DifyExecutionListView.as_view()),
+    (
+        "dify/knowledge/<str:knowledge_id>/documents/<str:document_id>",
+        dify.DifyKnowledgeDocumentDetailView.as_view(),
+    ),
+    ("dify/knowledge/<str:knowledge_id>/documents", dify.DifyKnowledgeDocumentListView.as_view()),
+    ("dify/knowledge/<str:knowledge_id>/retrieval", dify.DifyKnowledgeRetrievalView.as_view()),
+    ("dify/knowledge/<str:knowledge_id>", dify.DifyKnowledgeDetailView.as_view()),
+    ("dify/knowledge", dify.DifyKnowledgeListView.as_view()),
+    # `audit` is a literal segment shaped exactly like `governance/<app_id>`
+    # — it must be registered before that capture or it would be read as an
+    # application id.
+    ("dify/governance/audit", dify.DifyGovernanceAuditView.as_view()),
+    ("dify/governance/<str:app_id>/test", dify.DifyGovernanceTestConnectionView.as_view()),
+    ("dify/governance/<str:app_id>/rotate-key", dify.DifyGovernanceRotateKeyView.as_view()),
+    ("dify/governance/<str:app_id>", dify.DifyGovernanceConfigView.as_view()),
+    # ------------------ Embedded n8n Workflow Automation Studio (Sprint 21)
+    # `n8n` (via `connector_service.py`'s catalogue) and the single
+    # env-configured `n8n_client` (Workflow Studio's "n8n" node,
+    # `llm/integrations`) predate this block and are untouched — nothing
+    # below reuses either path. Unlike Dify, workflows/executions are read
+    # live from n8n's own REST API rather than mirrored locally, so most of
+    # this block has no `<str:...>` capture at all (there is one registered
+    # connection/policy, not a per-application registry) — the exceptions
+    # are `workflows/<id>`, `executions/<id>` and `credentials/<id>`.
+    ("n8n/dashboard", n8n.N8nDashboardView.as_view()),
+    ("n8n/health", n8n.N8nHealthView.as_view()),
+    ("n8n/search", n8n.N8nSearchView.as_view()),
+    ("n8n/connection/test", n8n.N8nConnectionTestView.as_view()),
+    ("n8n/connection", n8n.N8nConnectionView.as_view()),
+    ("n8n/workflows/<str:workflow_id>/activate", n8n.N8nWorkflowActivateView.as_view()),
+    ("n8n/workflows/<str:workflow_id>/deactivate", n8n.N8nWorkflowDeactivateView.as_view()),
+    ("n8n/workflows/<str:workflow_id>", n8n.N8nWorkflowDetailView.as_view()),
+    ("n8n/workflows", n8n.N8nWorkflowListView.as_view()),
+    ("n8n/executions/<str:execution_id>/retry", n8n.N8nExecutionRetryView.as_view()),
+    ("n8n/executions/<str:execution_id>/cancel", n8n.N8nExecutionCancelView.as_view()),
+    ("n8n/executions/<str:execution_id>", n8n.N8nExecutionDetailView.as_view()),
+    ("n8n/executions", n8n.N8nExecutionListView.as_view()),
+    ("n8n/credentials/<str:credential_id>/test", n8n.N8nCredentialTestView.as_view()),
+    ("n8n/credentials/<str:credential_id>/rotate", n8n.N8nCredentialRotateView.as_view()),
+    ("n8n/credentials/<str:credential_id>", n8n.N8nCredentialDetailView.as_view()),
+    ("n8n/credentials", n8n.N8nCredentialListView.as_view()),
+    ("n8n/projects", n8n.N8nProjectListView.as_view()),
+    ("n8n/users", n8n.N8nUserListView.as_view()),
+    ("n8n/tags", n8n.N8nTagListView.as_view()),
+    ("n8n/webhooks", n8n.N8nWebhookListView.as_view()),
+    # `audit` is a literal segment sitting next to the bare `governance`
+    # config route — both are literals (no capture), so there is no
+    # swallowing risk the way Dify's `governance/<app_id>` had.
+    ("n8n/governance/audit", n8n.N8nGovernanceAuditView.as_view()),
+    ("n8n/governance", n8n.N8nGovernanceView.as_view()),
+    ("n8n/agentic/invoke", n8n.N8nAgenticInvokeView.as_view()),
+    # --------------------- Enterprise AI Marketplace & Asset Hub (Sprint 19)
+    # `/marketplace` (bare), `/marketplace/publish` and
+    # `/marketplace/<id>/install` belong to the Sprint 1/7 install-a-real-
+    # object marketplace (platform.py / integrations.py) and are untouched —
+    # none of the paths below collide with them.
+    ("marketplace/dashboard", marketplace.MarketplaceDashboardView.as_view()),
+    ("marketplace/search", marketplace.MarketplaceSearchView.as_view()),
+    ("marketplace/collections", marketplace.CollectionListView.as_view()),
+    ("marketplace/reports/<str:report_id>/export", marketplace.MarketplaceReportExportView.as_view()),
+    ("marketplace/reports/<str:report_id>", marketplace.MarketplaceReportDetailView.as_view()),
+    ("marketplace/reports", marketplace.MarketplaceReportListView.as_view()),
+    ("marketplace/assets/<str:asset_id>/install", marketplace.AssetInstallView.as_view()),
+    ("marketplace/assets/<str:asset_id>/certify", marketplace.AssetCertifyView.as_view()),
+    ("marketplace/assets/<str:asset_id>/versions", marketplace.AssetVersionListView.as_view()),
+    ("marketplace/assets/<str:asset_id>/certifications", marketplace.AssetCertificationListView.as_view()),
+    ("marketplace/assets/<str:asset_id>/ratings", marketplace.AssetRatingListView.as_view()),
+    ("marketplace/assets/<str:asset_id>", marketplace.AssetDetailView.as_view()),
+    ("marketplace/assets", marketplace.AssetListView.as_view()),
+    # ------------------------------- CrewAI multi-agent pillar (Sprint 22)
+    # A distinct `crewai/*` prefix from the pre-existing `crew/*` routes
+    # above — different first path segment, so there is no collision despite
+    # the substring overlap. Crew/agent/tool CRUD itself is not duplicated
+    # here; it stays at `crew/*`, `agents/*` and `tools/*` and this pillar's
+    # frontend calls those directly. These routes only add what didn't exist
+    # yet: task templates, and analytical views over `AgentRun`/`EventRecord`.
+    ("crewai/dashboard", crewai.CrewAiDashboardView.as_view()),
+    ("crewai/engine/status", crewai.CrewAiEngineStatusView.as_view()),
+    ("crewai/insights", crewai.CrewAiInsightsView.as_view()),
+    ("crewai/executions", crewai.CrewAiExecutionListView.as_view()),
+    ("crewai/logs", crewai.CrewAiLogsView.as_view()),
+    ("crewai/tasks/<str:task_id>", crewai.CrewAiTaskDetailView.as_view()),
+    ("crewai/crews/<str:crew_id>/tasks", crewai.CrewAiTaskListView.as_view()),
+    # --------------------------------- DSPy programmatic LM pillar (Sprint 23)
+    # A fourth engine pillar, same shape as CrewAI: DSPy is a Python framework
+    # with no self-hostable web product to link to, so it runs the real
+    # library in an isolated `.venv-dspy` sidecar subprocess (see
+    # `dspy_engine.py`/`dspy_runner/runner.py`). Unlike CrewAI, "a program
+    # with a typed signature" is a genuinely new domain here, so this pillar
+    # owns full CRUD for its own objects rather than reusing another route.
+    ("dspy/dashboard", dspy.DspyDashboardView.as_view()),
+    ("dspy/engine/status", dspy.DspyEngineStatusView.as_view()),
+    ("dspy/insights", dspy.DspyInsightsView.as_view()),
+    ("dspy/logs", dspy.DspyLogsView.as_view()),
+    ("dspy/executions", dspy.DspyExecutionListView.as_view()),
+    ("dspy/datasets/<str:dataset_id>", dspy.DspyDatasetDetailView.as_view()),
+    ("dspy/datasets", dspy.DspyDatasetListView.as_view()),
+    ("dspy/programs/<str:program_id>/execute", dspy.DspyProgramExecuteView.as_view()),
+    ("dspy/programs/<str:program_id>/executions", dspy.DspyProgramExecutionsView.as_view()),
+    ("dspy/programs/<str:program_id>/evaluate", dspy.DspyProgramEvaluateView.as_view()),
+    ("dspy/programs/<str:program_id>/evaluations", dspy.DspyProgramEvaluationsView.as_view()),
+    ("dspy/programs/<str:program_id>/optimize", dspy.DspyProgramOptimizeView.as_view()),
+    ("dspy/programs/<str:program_id>/optimizations", dspy.DspyProgramOptimizationsView.as_view()),
+    ("dspy/programs/<str:program_id>", dspy.DspyProgramDetailView.as_view()),
+    ("dspy/programs", dspy.DspyProgramListView.as_view()),
 ]
 
 # `django-admin/`, not `admin/`: the API already owns `/api/v1/admin/*`, and

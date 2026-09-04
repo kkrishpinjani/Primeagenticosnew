@@ -114,8 +114,11 @@ services:
       # restart loop. Capping the heap below mem_limit leaves room for the
       # non-heap side of the process instead of racing it.
       NODE_OPTIONS: --max-old-space-size=512
+    # Deliberately public unlike the other 127.0.0.1-bound services above: n8n
+    # is a human-facing console (the sidebar's "n8n Console" deep link), not a
+    # datastore, and it has its own real owner login gating access.
     ports:
-      - "127.0.0.1:5678:5678"
+      - "5678:5678"
     volumes:
       - n8n_data:/home/node/.n8n
     mem_limit: 768m
@@ -217,6 +220,7 @@ services:
         # browser will call — they must be reachable from outside the host.
         NEXT_PUBLIC_API_BASE_URL: http://72.60.163.124:8100/api/v1
         NEXT_PUBLIC_WS_BASE_URL: ws://72.60.163.124:8100/api/v1/ws
+        NEXT_PUBLIC_N8N_CONSOLE_URL: http://72.60.163.124:5678
     container_name: prime-frontend
     restart: unless-stopped
     ports:

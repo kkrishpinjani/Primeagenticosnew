@@ -2,6 +2,7 @@ import type { SvgIconComponent } from '@mui/icons-material';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import BuildIcon from '@mui/icons-material/Build';
 import EngineeringIcon from '@mui/icons-material/Engineering';
 import ScienceIcon from '@mui/icons-material/Science';
@@ -10,12 +11,15 @@ import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import ExtensionIcon from '@mui/icons-material/Extension';
+import GroupsIcon from '@mui/icons-material/Groups';
 import HubIcon from '@mui/icons-material/Hub';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import MemoryIcon from '@mui/icons-material/Memory';
 import ModelTrainingIcon from '@mui/icons-material/ModelTraining';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
+import PsychologyAltIcon from '@mui/icons-material/PsychologyAlt';
 import PsychologyIcon from '@mui/icons-material/Psychology';
+import WebhookIcon from '@mui/icons-material/Webhook';
 import SchemaIcon from '@mui/icons-material/Schema';
 import SecurityIcon from '@mui/icons-material/Security';
 import SettingsIcon from '@mui/icons-material/Settings';
@@ -33,6 +37,12 @@ export interface NavItem {
   badge?: number;
   /** Marks a route that is not yet implemented in the current phase. */
   soon?: boolean;
+  /**
+   * Full URL to an external service (e.g. the real, self-hosted Dify
+   * console) rather than an internal Next.js route. Opens in a new tab and
+   * is never treated as the active route.
+   */
+  external?: boolean;
 }
 
 export interface NavSection {
@@ -49,7 +59,6 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'Build',
     items: [
       { label: 'Agents', href: '/agents', icon: SmartToyIcon },
-      { label: 'Dynamic Crew', href: '/crew', icon: HubIcon },
       { label: 'Workflow Studio', href: '/workflows', icon: AccountTreeIcon },
       { label: 'Tools', href: '/tools', icon: BuildIcon },
     ],
@@ -93,6 +102,30 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Ecosystem',
     items: [
+      { label: 'Dify', href: '/dify', icon: AutoAwesomeIcon },
+      {
+        label: 'Dify Console',
+        href: process.env.NEXT_PUBLIC_DIFY_CONSOLE_URL ?? 'http://localhost:3002',
+        icon: AutoAwesomeIcon,
+        external: true,
+      },
+      { label: 'n8n', href: '/n8n', icon: WebhookIcon },
+      {
+        label: 'n8n Console',
+        href: process.env.NEXT_PUBLIC_N8N_CONSOLE_URL ?? 'http://localhost:5678',
+        icon: WebhookIcon,
+        external: true,
+      },
+      { label: 'CrewAI', href: '/crewai', icon: GroupsIcon },
+      { label: 'CrewAI Console', href: '/crewai/console', icon: GroupsIcon },
+      {
+        label: 'CrewAI-UI',
+        href: process.env.NEXT_PUBLIC_CREWAI_UI_URL ?? 'http://localhost:3003',
+        icon: GroupsIcon,
+        external: true,
+      },
+      { label: 'DSPy', href: '/dspy', icon: PsychologyAltIcon },
+      { label: 'DSPy Console', href: '/dspy/console', icon: PsychologyAltIcon },
       { label: 'Integration Hub', href: '/integrations', icon: ExtensionIcon },
       { label: 'Marketplace', href: '/marketplace', icon: StorefrontIcon },
       { label: 'Administration', href: '/admin', icon: AdminPanelSettingsIcon },

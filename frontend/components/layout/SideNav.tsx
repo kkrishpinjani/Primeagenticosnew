@@ -15,6 +15,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { motion } from 'framer-motion';
 
 import Logo from '@/components/common/Logo';
@@ -46,10 +47,13 @@ function NavRow({
 }) {
   const Icon = item.icon;
 
+  const linkProps = item.external
+    ? { component: 'a' as const, href: item.href, target: '_blank', rel: 'noopener noreferrer' }
+    : { component: Link, href: item.href };
+
   const row = (
     <ListItemButton
-      component={Link}
-      href={item.href}
+      {...linkProps}
       onClick={onNavigate}
       sx={(t) => ({
         position: 'relative',
@@ -100,6 +104,9 @@ function NavRow({
               noWrap: true,
             }}
           />
+          {item.external && (
+            <OpenInNewIcon sx={{ fontSize: 14, color: 'text.disabled', flexShrink: 0 }} />
+          )}
           {item.soon && (
             <Chip
               label="soon"

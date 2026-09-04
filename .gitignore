@@ -22,6 +22,15 @@ npm-debug.log*
 .env.local
 !.env.example
 
+# Real self-hosted Dify (dify/) — deployment config is tracked, runtime data
+# bind-mounts are not. `dify/.env` is already caught by the `.env` rule above.
+dify/volumes/app/storage/
+dify/volumes/db/data/
+dify/volumes/redis/data/
+dify/volumes/weaviate/
+dify/volumes/plugin_daemon/
+dify/volumes/sandbox/dependencies/
+
 # Editors / OS
 .vscode/
 .idea/

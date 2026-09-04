@@ -203,6 +203,31 @@ class CrewListResponse(BaseModel):
     crews: list[CrewOut]
 
 
+class CrewTaskIn(BaseModel):
+    name: str = Field(min_length=2, max_length=140)
+    agentId: str | None = None
+    description: str = ""
+    expectedOutput: str = ""
+    position: int = 0
+
+
+class CrewTaskOut(BaseModel):
+    taskId: str
+    crewId: str
+    name: str
+    agentId: str | None
+    agentName: str | None
+    description: str
+    expectedOutput: str
+    position: int
+    createdAt: datetime
+    updatedAt: datetime
+
+
+class CrewTaskListResponse(BaseModel):
+    tasks: list[CrewTaskOut]
+
+
 class CrewStepResult(BaseModel):
     agentId: str
     agentName: str

@@ -10,7 +10,7 @@ from app.core.errors import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.agent import Agent, Crew, CrewMember, public_id
+from app.models.agent import Agent, Crew, CrewMember, CrewTask, public_id
 from app.schemas.agent import (
     AgentExecutionRequest,
     CrewCreate,
@@ -18,6 +18,8 @@ from app.schemas.agent import (
     CrewMemberOut,
     CrewOut,
     CrewStepResult,
+    CrewTaskIn,
+    CrewTaskOut,
     CrewUpdate,
 )
 from app.services.agent_factory import agent_factory
@@ -27,6 +29,13 @@ def _not_found(crew_id: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail=f"Crew '{crew_id}' was not found",
+    )
+
+
+def _task_not_found(task_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Task '{task_id}' was not found",
     )
 
 
@@ -126,6 +135,62 @@ class DynamicCrew:
             updatedAt=crew.updated_at,
         )
 
+    # --------------------------------------------------------------- Tasks
+    def list_tasks(self, db: Session, crew_id: str) -> list[CrewTask]:
+        crew = self.get(db, crew_id)
+        return list(crew.tasks)
+
+    def get_task(self, db: Session, task_id: str) -> CrewTask:
+        task = db.scalar(select(CrewTask).where(CrewTask.task_id == task_id))
+        if not task:
+            raise _task_not_found(task_id)
+        return task
+
+    def create_task(self, db: Session, crew_id: str, data: CrewTaskIn) -> CrewTask:
+        crew = self.get(db, crew_id)
+        task = CrewTask(
+            task_id=public_id("task"),
+            crew_pk=crew.id,
+            agent_pk=self._resolve_agent(db, data.agentId).id if data.agentId else None,
+            name=data.name,
+            description=data.description,
+            expected_output=data.expectedOutput,
+            position=data.position,
+        )
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+        return task
+
+    def update_task(self, db: Session, task_id: str, data: CrewTaskIn) -> CrewTask:
+        task = self.get_task(db, task_id)
+        task.agent_pk = self._resolve_agent(db, data.agentId).id if data.agentId else None
+        task.name = data.name
+        task.description = data.description
+        task.expected_output = data.expectedOutput
+        task.position = data.position
+        db.commit()
+        db.refresh(task)
+        return task
+
+    def delete_task(self, db: Session, task_id: str) -> None:
+        db.delete(self.get_task(db, task_id))
+        db.commit()
+
+    def task_out(self, task: CrewTask) -> CrewTaskOut:
+        return CrewTaskOut(
+            taskId=task.task_id,
+            crewId=task.crew.crew_id,
+            name=task.name,
+            agentId=task.agent.agent_id if task.agent else None,
+            agentName=task.agent.name if task.agent else None,
+            description=task.description,
+            expectedOutput=task.expected_output,
+            position=task.position,
+            createdAt=task.created_at,
+            updatedAt=task.updated_at,
+        )
+
     # ----------------------------------------------------------- Execution
     def execute(self, db: Session, crew_id: str, brief: str) -> CrewExecutionResult:
         crew = self.get(db, crew_id)
@@ -150,10 +215,15 @@ class DynamicCrew:
         steps: list[CrewStepResult] = []
         total = 0
         carried = brief
+        # Optional per-member task template (see CrewTask's docstring). Absent
+        # for any member that has none, in which case the prompt below is
+        # built exactly as it always was.
+        tasks_by_agent = {t.agent_pk: t for t in crew.tasks if t.agent_pk}
 
         try:
             for member in crew.members:
                 agent = member.agent
+                task = tasks_by_agent.get(agent.id)
 
                 if crew.execution_order == "sequential":
                     prompt = carried
@@ -162,6 +232,11 @@ class DynamicCrew:
                     prompt = f"[Delegated by {manager}] {brief} â€” your role: {member.role}"
                 else:  # parallel â€” every member sees the original brief
                     prompt = f"{brief} â€” your role: {member.role}"
+
+                if task and task.description:
+                    prompt = f"{task.description}\n\n{prompt}"
+                if task and task.expected_output:
+                    prompt = f"{prompt}\n\nExpected output: {task.expected_output}"
 
                 try:
                     result = agent_factory.execute(

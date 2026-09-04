@@ -24,7 +24,7 @@ export const api: AxiosInstance = axios.create({
  * exceed five minutes. These paths get their own generous ceiling; everything
  * else keeps the short timeout so genuine outages still surface quickly.
  */
-const LONG_RUNNING = /\/(execute|runs)\b/;
+const LONG_RUNNING = /\/(execute|runs|invoke)\b/;
 const LONG_TIMEOUT_MS = 600_000;
 
 /** Bare client for refresh calls — never runs the interceptors below. */

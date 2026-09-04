@@ -26,6 +26,7 @@ import os
 import sys
 import time
 import traceback
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,22 @@ def _fail(message: str, detail: str = "") -> None:
 try:
     from crewai import Agent, Crew, LLM, Process, Task
     from crewai.tools import BaseTool
+    # `step_callback` is a documented Agent/Crew field but does not actually
+    # fire in the installed version (1.15.x) for this LLM's execution path —
+    # verified empirically (0 calls across a real Ollama-backed run). CrewAI's
+    # own console output goes through its typed event bus instead, so that is
+    # what live logging hooks into. AgentAction/AgentFinish are the payload
+    # types carried by AgentLogsExecutionEvent.formatted_answer below — not
+    # part of crewai's public top-level API, but the real location in this
+    # installed version.
+    from crewai.agents.parser import AgentAction, AgentFinish
+    from crewai.events import (
+        AgentLogsExecutionEvent,
+        AgentLogsStartedEvent,
+        ToolUsageErrorEvent,
+        ToolUsageFinishedEvent,
+        crewai_event_bus,
+    )
     from pydantic import BaseModel, Field, create_model
 except Exception as exc:  # noqa: BLE001
     _fail(f"CrewAI is not installed in the sidecar environment: {exc}")
@@ -131,6 +148,141 @@ def build_tool(display_name: str, db_session) -> BaseTool | None:
     return RegistryTool()
 
 
+# CrewAI's event bus dispatches sync handlers on its own ThreadPoolExecutor —
+# concurrently with the main thread running crew.kickoff() — so a live-logging
+# write can never reuse the main thread's `open_session()` handle. Each write
+# instead opens a short-lived Session off this dedicated, lazily-created
+# engine; engines are thread-safe to share, Sessions are not.
+_event_sessionmaker = None
+
+
+def _event_session_factory(database_url: str):
+    global _event_sessionmaker
+    if _event_sessionmaker is None:
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+
+        connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
+        engine = create_engine(database_url, connect_args=connect_args, pool_pre_ping=True)
+        _event_sessionmaker = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    return _event_sessionmaker
+
+
+def _log_live_step(database_url: str, source: str, message: str, *, level: str = "info", meta: dict | None = None) -> None:
+    """Write one execution step straight into `event_records` (channel="crew").
+
+    The sidecar has no route back to the API process's in-memory event bus,
+    but it can open its own connection to the same database `event_bus.
+    publish()` persists to. Inserting directly here is what turns the Logs
+    tab from a start/finish bookend into real per-step CrewAI activity, at
+    the actual cadence the crew runs at, not a poll-then-fake. A logging
+    failure must never take down a real crew run.
+    """
+    if not database_url or not message:
+        return
+    try:
+        from app.models.workflow import EventRecord
+
+        session = _event_session_factory(database_url)()
+        try:
+            session.add(
+                EventRecord(
+                    event_id=f"ev_{uuid.uuid4().hex[:12]}",
+                    channel="crew",
+                    level=level,
+                    source=source[:80],
+                    message=message[:4000],
+                    meta=meta or {},
+                )
+            )
+            session.commit()
+        finally:
+            session.close()
+    except Exception:  # noqa: BLE001 - a logging hiccup must not fail the run
+        pass
+
+
+def _register_live_log_handlers(database_url: str, crew_name: str) -> None:
+    """Subscribe to CrewAI's real event bus for the lifetime of this process.
+
+    Verified against a real run (Ollama qwen2.5, which advertises native tool
+    calling): a tool round-trip never surfaces as an `AgentAction` there — it
+    only fires `ToolUsageFinishedEvent`/`ToolUsageErrorEvent`, bypassing
+    `AgentLogsExecutionEvent` entirely. So both are wired: ToolUsage* is what
+    actually fires for this deployment's models; the AgentAction branch below
+    is kept for the classic ReAct loop older/non-function-calling models use,
+    where CrewAI's own verbose output would come from the same object.
+    `AgentLogsExecutionEvent`'s AgentFinish branch (the agent's final answer)
+    fires on every execution path CrewAI has and was verified live for both.
+    """
+
+    @crewai_event_bus.on(AgentLogsStartedEvent)
+    def _on_started(source: Any, event: AgentLogsStartedEvent) -> None:  # noqa: ANN401
+        description = (event.task_description or "").strip()
+        if description:
+            _log_live_step(
+                database_url,
+                event.agent_role,
+                f"Starting: {description[:300]}",
+                meta={"engine": "crewai", "crew": crew_name, "kind": "start"},
+            )
+
+    @crewai_event_bus.on(AgentLogsExecutionEvent)
+    def _on_execution(source: Any, event: AgentLogsExecutionEvent) -> None:  # noqa: ANN401
+        answer = event.formatted_answer
+
+        if isinstance(answer, AgentFinish):
+            text = (answer.thought or "").strip() or str(answer.text or answer.output or "").strip()
+            if text:
+                _log_live_step(
+                    database_url,
+                    event.agent_role,
+                    f"Finished: {text[:300]}",
+                    meta={"engine": "crewai", "crew": crew_name, "kind": "finish"},
+                )
+            return
+
+        if isinstance(answer, AgentAction):
+            thought = (answer.thought or "").strip()[:300]
+            tool_input = str(answer.tool_input or "")[:200]
+            result = str(answer.result or "").strip()[:300]
+            is_error = result.startswith("Tool error:")
+            pieces = [p for p in (thought, f"used {answer.tool}({tool_input})") if p]
+            if result:
+                pieces.append(f"→ {result}")
+            _log_live_step(
+                database_url,
+                event.agent_role,
+                " — ".join(pieces),
+                level="warning" if is_error else "info",
+                meta={"engine": "crewai", "crew": crew_name, "kind": "action", "tool": answer.tool},
+            )
+
+    @crewai_event_bus.on(ToolUsageFinishedEvent)
+    def _on_tool_finished(source: Any, event: ToolUsageFinishedEvent) -> None:  # noqa: ANN401
+        args = event.tool_args
+        args_str = ", ".join(f"{k}={v}" for k, v in args.items()) if isinstance(args, dict) else str(args)
+        output = str(event.output)[:300]
+        failed = event.failure is not None
+        _log_live_step(
+            database_url,
+            event.agent_role or crew_name,
+            f"used {event.tool_name}({args_str[:200]}) → {output}",
+            level="warning" if failed else "info",
+            meta={"engine": "crewai", "crew": crew_name, "kind": "tool", "tool": event.tool_name},
+        )
+
+    @crewai_event_bus.on(ToolUsageErrorEvent)
+    def _on_tool_error(source: Any, event: ToolUsageErrorEvent) -> None:  # noqa: ANN401
+        _log_live_step(
+            database_url,
+            event.agent_role or crew_name,
+            f"tool error in {event.tool_name}: {str(event.error)[:300]}",
+            level="error",
+            meta={"engine": "crewai", "crew": crew_name, "kind": "tool_error", "tool": event.tool_name},
+        )
+
+
 def open_session(database_url: str):
     """A session only if some tool actually needs one."""
     if not database_url:
@@ -162,6 +314,7 @@ def main() -> None:
     model = spec.get("model") or "qwen2.5:7b"
     base_url = spec.get("baseUrl") or "http://127.0.0.1:11434"
     process_name = (spec.get("process") or "sequential").lower()
+    crew_name = spec.get("crewName") or "Crew"
     agent_specs = spec.get("agents") or []
     task_specs = spec.get("tasks") or []
 
@@ -175,7 +328,9 @@ def main() -> None:
         temperature=spec.get("temperature", 0.3),
     )
 
-    session = open_session(spec.get("databaseUrl", ""))
+    database_url = spec.get("databaseUrl", "")
+    session = open_session(database_url)
+    _register_live_log_handlers(database_url, crew_name)
 
     agents: dict[str, Agent] = {}
     for a in agent_specs:

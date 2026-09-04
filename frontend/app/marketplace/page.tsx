@@ -1,264 +1,254 @@
 'use client';
 
+/**
+ * Enterprise AI Marketplace & Asset Hub (Sprint 19).
+ *
+ * Composition root only — `useMarketplace` owns every fetch and mutation,
+ * and each panel (dashboard, catalog, details, publishing, collections,
+ * reports) is a self-contained component. Tabbed rather than one long
+ * scroll, same decision every prior sprint's dashboard made (see
+ * `app/experiments/page.tsx`).
+ *
+ * The pre-existing Sprint 1/7 marketplace (browse/install real Agents,
+ * Tools, Workflows, Crews, Prompts, Knowledge Packs and Evaluations) lived
+ * at this exact route before Sprint 19. Rather than replace it, its
+ * component moved to `components/marketplace/QuickInstall.tsx` unchanged
+ * and now lives in its own "Install" tab — nothing about that flow
+ * regressed, it just now shares a home with the governed asset catalog.
+ */
+
 import * as React from 'react';
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  Divider,
-  Grid,
-  InputAdornment,
-  Rating,
-  Skeleton,
-  Stack,
-  Tab,
-  Tabs,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import DownloadIcon from '@mui/icons-material/CloudDownload';
-import SearchIcon from '@mui/icons-material/Search';
+import { Alert, Box, Button, Card, CircularProgress, Divider, Grid, Skeleton, Stack, Tab, Tabs, Typography } from '@mui/material';
+import AssessmentIcon from '@mui/icons-material/Assessment';
+import CollectionsBookmarkIcon from '@mui/icons-material/CollectionsBookmark';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import GetAppIcon from '@mui/icons-material/GetApp';
+import InfoIcon from '@mui/icons-material/Info';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
+import PublishIcon from '@mui/icons-material/Publish';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import StorefrontIcon from '@mui/icons-material/Storefront';
-import VerifiedIcon from '@mui/icons-material/Verified';
-import { motion } from 'framer-motion';
-import { useSnackbar } from 'notistack';
 
 import PageHeader from '@/components/common/PageHeader';
-import { EmptyState, ErrorState } from '@/components/common/StateViews';
-import ToolIcon from '@/components/common/ToolIcon';
+import { ErrorState } from '@/components/common/StateViews';
 import AppShell from '@/components/layout/AppShell';
-import { marketplaceApi } from '@/services/platformApi';
-import type { Listing, ListingKind } from '@/types/platform';
+import AssetCatalog from '@/components/marketplace/AssetCatalog';
+import AssetDetails from '@/components/marketplace/AssetDetails';
+import AssetPublishingCenter from '@/components/marketplace/AssetPublishingCenter';
+import CollectionsCenter from '@/components/marketplace/CollectionsCenter';
+import MarketplaceDashboard from '@/components/marketplace/MarketplaceDashboard';
+import MarketplaceReports from '@/components/marketplace/MarketplaceReports';
+import QuickInstall from '@/components/marketplace/QuickInstall';
+import { useMarketplace } from '@/hooks/useMarketplace';
+import { useAuthStore } from '@/store/authStore';
+import type { MarketplaceAsset } from '@/types/marketplace';
 
-const TABS: { value: ListingKind | 'all'; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'agent', label: 'Agents' },
-  { value: 'tool', label: 'Tools' },
-  { value: 'workflow', label: 'Workflows' },
-  { value: 'crew', label: 'Crews' },
-];
+type TabKey = 'dashboard' | 'catalog' | 'details' | 'publish' | 'collections' | 'reports' | 'install';
 
-const KIND_COLOR: Record<ListingKind, 'primary' | 'info' | 'secondary' | 'success'> = {
-  agent: 'primary',
-  tool: 'info',
-  workflow: 'secondary',
-  crew: 'success',
-};
+function SummaryCard({
+  label,
+  value,
+  sub,
+  icon: Icon,
+  tone,
+  loading,
+  onClick,
+}: {
+  label: string;
+  value: string | number;
+  sub: string;
+  icon: typeof StorefrontIcon;
+  tone: 'primary' | 'success' | 'warning' | 'secondary';
+  loading: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Card
+      onClick={onClick}
+      sx={(t) => ({
+        p: 2,
+        height: '100%',
+        cursor: 'pointer',
+        border: 1,
+        borderColor: t.vars.palette.divider,
+        transition: 'border-color 160ms ease',
+        '&:hover': { borderColor: t.vars.palette[tone].main },
+      })}
+    >
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+          {label}
+        </Typography>
+        <Box
+          sx={(t) => ({
+            width: 32,
+            height: 32,
+            borderRadius: 1.5,
+            display: 'grid',
+            placeItems: 'center',
+            color: t.vars.palette[tone].main,
+            bgcolor: `rgba(${t.vars.palette[tone].mainChannel} / 0.1)`,
+          })}
+        >
+          <Icon sx={{ fontSize: 18 }} />
+        </Box>
+      </Stack>
+      {loading ? (
+        <Skeleton variant="text" width={60} height={40} sx={{ mt: 0.5 }} />
+      ) : (
+        <Typography variant="h4" sx={{ fontWeight: 750, mt: 0.5, letterSpacing: '-0.02em' }}>
+          {value}
+        </Typography>
+      )}
+      <Typography variant="caption" sx={{ color: 'text.disabled' }}>
+        {sub}
+      </Typography>
+    </Card>
+  );
+}
 
 function MarketplaceContent() {
-  const { enqueueSnackbar } = useSnackbar();
+  const [tab, setTab] = React.useState<TabKey>('dashboard');
+  const [selectedAsset, setSelectedAsset] = React.useState<MarketplaceAsset | null>(null);
+  const isAdmin = useAuthStore((s) => s.user?.role === 'admin' || s.user?.isSuperuser === true);
 
-  const [tab, setTab] = React.useState<ListingKind | 'all'>('all');
-  const [listings, setListings] = React.useState<Listing[]>([]);
-  const [counts, setCounts] = React.useState<Record<string, number>>({});
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [query, setQuery] = React.useState('');
-  const [busy, setBusy] = React.useState<string | null>(null);
-
-  const load = React.useCallback(async (kind: ListingKind | 'all', q: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await marketplaceApi.list(kind, q || undefined);
-      setListings(res.listings);
-      setCounts(res.counts);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load the marketplace');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const {
+    dashboard,
+    assets,
+    collections,
+    reports,
+    loading,
+    refreshing,
+    error,
+    refresh,
+    publishAsset,
+    updateAsset,
+    installAsset,
+    certifyAsset,
+    versions,
+    certifications,
+    ratings,
+    addRating,
+    generateReport,
+    exportReport,
+  } = useMarketplace();
 
   React.useEffect(() => {
-    const id = setTimeout(() => load(tab, query), query ? 300 : 0);
-    return () => clearTimeout(id);
-  }, [tab, query, load]);
-
-  const install = async (listing: Listing) => {
-    setBusy(listing.listingId);
-    try {
-      const res = await marketplaceApi.install(listing.listingId);
-      enqueueSnackbar(res.message, { variant: 'success' });
-      await load(tab, query);
-    } catch (err) {
-      enqueueSnackbar(err instanceof Error ? err.message : 'Install failed', {
-        variant: 'error',
-      });
-    } finally {
-      setBusy(null);
+    if (!selectedAsset && assets.length > 0) setSelectedAsset(assets[0]);
+    else if (selectedAsset) {
+      const fresh = assets.find((a) => a.assetId === selectedAsset.assetId);
+      if (fresh && fresh !== selectedAsset) setSelectedAsset(fresh);
     }
+  }, [assets, selectedAsset]);
+
+  const selectAsset = (asset: MarketplaceAsset) => {
+    setSelectedAsset(asset);
+    setTab('details');
   };
 
+  if (error && !loading && !dashboard) {
+    return (
+      <AppShell>
+        <ErrorState description={error} onRetry={() => void refresh()} />
+      </AppShell>
+    );
+  }
+
+  const cards: { label: string; value: string | number; sub: string; icon: typeof StorefrontIcon; tone: 'primary' | 'success' | 'warning' | 'secondary'; to: TabKey }[] = [
+    { label: 'Assets', value: assets.length, sub: `${dashboard?.publishedAssets ?? 0} published`, icon: Inventory2Icon, tone: 'primary', to: 'catalog' },
+    { label: 'Downloads', value: (dashboard?.totalDownloads ?? 0).toLocaleString(), sub: 'total installs', icon: StorefrontIcon, tone: 'success', to: 'catalog' },
+    { label: 'Publishers', value: dashboard?.activePublishers ?? 0, sub: `${dashboard?.certifiedAssets ?? 0} certified assets`, icon: PublishIcon, tone: 'secondary', to: 'publish' },
+    { label: 'Collections', value: collections.length, sub: 'curated bundles', icon: CollectionsBookmarkIcon, tone: 'warning', to: 'collections' },
+    { label: 'Reports', value: reports.length, sub: `avg rating ${dashboard?.averageRating ?? 0}`, icon: AssessmentIcon, tone: 'primary', to: 'reports' },
+  ];
+
   return (
-    <Stack spacing={3}>
-      <PageHeader
-        title="Marketplace"
-        subtitle="Install ready-made agents, tools, workflows and crews into your workspace"
-      />
-
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems="center">
-        <TextField
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search the marketplace…"
-          sx={{ flex: 1, maxWidth: { sm: 380 }, width: '100%' }}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
-                </InputAdornment>
-              ),
-            },
-          }}
+    <AppShell>
+      <Stack spacing={4}>
+        <PageHeader
+          title="Enterprise AI Marketplace"
+          subtitle="Discover, publish, certify and reuse enterprise AI assets across every team."
+          actions={
+            <Button startIcon={<RefreshIcon />} disabled={loading || refreshing} onClick={() => void refresh()}>
+              Refresh
+            </Button>
+          }
         />
+
+        {error && <Alert severity="error">{error}</Alert>}
+
+        {loading ? (
+          <Box py={8} display="flex" justifyContent="center">
+            <CircularProgress />
+          </Box>
+        ) : (
+          <>
+            <Grid container spacing={2}>
+              {cards.map((card) => (
+                <Grid key={card.label} size={{ xs: 6, sm: 'grow' }}>
+                  <SummaryCard label={card.label} value={card.value} sub={card.sub} icon={card.icon} tone={card.tone} loading={false} onClick={() => setTab(card.to)} />
+                </Grid>
+              ))}
+            </Grid>
+
+            <Divider />
+
+            <Card>
+              <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto" sx={{ px: 1 }}>
+                <Tab value="dashboard" icon={<DashboardIcon />} iconPosition="start" label="Dashboard" />
+                <Tab value="catalog" icon={<Inventory2Icon />} iconPosition="start" label="Catalog" />
+                <Tab value="details" icon={<InfoIcon />} iconPosition="start" label="Asset Details" />
+                <Tab value="publish" icon={<PublishIcon />} iconPosition="start" label="Publishing" />
+                <Tab value="collections" icon={<CollectionsBookmarkIcon />} iconPosition="start" label="Collections" />
+                <Tab value="reports" icon={<AssessmentIcon />} iconPosition="start" label="Reports" />
+                <Tab value="install" icon={<GetAppIcon />} iconPosition="start" label="Quick Install" />
+              </Tabs>
+              <Divider />
+
+              <Box sx={{ p: { xs: 1.5, md: 2.5 } }}>
+                {tab === 'dashboard' && <MarketplaceDashboard dashboard={dashboard} assets={assets} loading={loading} />}
+
+                {tab === 'catalog' && (
+                  <AssetCatalog
+                    assets={assets}
+                    loading={loading}
+                    selectedAssetId={selectedAsset?.assetId}
+                    onSelectAsset={selectAsset}
+                    onInstall={installAsset}
+                  />
+                )}
+
+                {tab === 'details' && (
+                  <AssetDetails
+                    asset={selectedAsset}
+                    onInstall={installAsset}
+                    onCertify={certifyAsset}
+                    onUpdateStatus={(assetId, status) => updateAsset(assetId, { status })}
+                    onAddRating={addRating}
+                    fetchVersions={versions}
+                    fetchCertifications={certifications}
+                    fetchRatings={ratings}
+                  />
+                )}
+
+                {tab === 'publish' && <AssetPublishingCenter assets={assets} onPublish={publishAsset} onCertify={certifyAsset} />}
+
+                {tab === 'collections' && <CollectionsCenter collections={collections} loading={loading} />}
+
+                {tab === 'reports' && (
+                  <MarketplaceReports reports={reports} loading={loading} isAdmin={isAdmin} onGenerate={generateReport} onExport={exportReport} />
+                )}
+
+                {tab === 'install' && <QuickInstall />}
+              </Box>
+            </Card>
+          </>
+        )}
       </Stack>
-
-      <Card>
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ px: 1 }} variant="scrollable">
-          {TABS.map((t) => (
-            <Tab
-              key={t.value}
-              value={t.value}
-              label={`${t.label}${counts[t.value] ? ` (${counts[t.value]})` : ''}`}
-            />
-          ))}
-        </Tabs>
-      </Card>
-
-      {error ? (
-        <Card>
-          <CardContent>
-            <ErrorState description={error} onRetry={() => load(tab, query)} />
-          </CardContent>
-        </Card>
-      ) : loading ? (
-        <Grid container spacing={2.5}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Grid key={i} size={{ xs: 12, sm: 6, lg: 4 }}>
-              <Skeleton variant="rounded" height={250} />
-            </Grid>
-          ))}
-        </Grid>
-      ) : listings.length === 0 ? (
-        <Card>
-          <CardContent>
-            <EmptyState
-              icon={StorefrontIcon}
-              title="Nothing matches"
-              description="Try a different search term or switch category."
-              action={{ label: 'Clear search', onClick: () => setQuery('') }}
-            />
-          </CardContent>
-        </Card>
-      ) : (
-        <Grid container spacing={2.5}>
-          {listings.map((listing, i) => (
-            <Grid key={listing.listingId} size={{ xs: 12, sm: 6, lg: 4 }}>
-              <Card
-                component={motion.div}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: Math.min(i * 0.05, 0.35) }}
-                whileHover={{ y: -3 }}
-                sx={{ height: '100%', display: 'flex', flexDirection: 'column',
-                      '&:hover': { borderColor: 'primary.main' } }}
-              >
-                <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  <Stack direction="row" spacing={1.5} alignItems="flex-start">
-                    <Box
-                      sx={(t) => ({
-                        width: 42, height: 42, flexShrink: 0, borderRadius: 2,
-                        display: 'grid', placeItems: 'center',
-                        color: t.vars.palette[KIND_COLOR[listing.kind]].main,
-                        bgcolor: `rgba(${t.vars.palette[KIND_COLOR[listing.kind]].mainChannel} / 0.12)`,
-                      })}
-                    >
-                      <ToolIcon slug={listing.icon} fontSize={21} />
-                    </Box>
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Stack direction="row" spacing={0.5} alignItems="center">
-                        <Typography variant="subtitle1" sx={{ fontWeight: 700 }} noWrap>
-                          {listing.name}
-                        </Typography>
-                        {listing.verified && (
-                          <Tooltip title="Verified publisher">
-                            <VerifiedIcon sx={{ fontSize: 16, color: 'primary.main' }} />
-                          </Tooltip>
-                        )}
-                      </Stack>
-                      <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
-                        {listing.publisher} · v{listing.version}
-                      </Typography>
-                    </Box>
-                    <Chip size="small" color={KIND_COLOR[listing.kind]} label={listing.kind} />
-                  </Stack>
-
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: 'text.secondary',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                      minHeight: 40,
-                    }}
-                  >
-                    {listing.summary}
-                  </Typography>
-
-                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-                    {listing.tags.slice(0, 3).map((t) => (
-                      <Chip key={t} size="small" variant="outlined" label={t} />
-                    ))}
-                  </Stack>
-
-                  <Stack direction="row" spacing={1.5} alignItems="center">
-                    <Rating value={listing.rating} precision={0.1} size="small" readOnly />
-                    <Typography variant="caption" sx={{ color: 'text.disabled' }}>
-                      {listing.rating.toFixed(1)} ({listing.ratingsCount})
-                    </Typography>
-                    <Box sx={{ flex: 1 }} />
-                    <Typography variant="caption" sx={{ color: 'text.disabled' }}>
-                      {listing.downloads.toLocaleString()} installs
-                    </Typography>
-                  </Stack>
-
-                  <Box sx={{ flex: 1 }} />
-                  <Divider />
-
-                  <Button
-                    fullWidth
-                    variant={listing.installed ? 'outlined' : 'contained'}
-                    startIcon={<DownloadIcon />}
-                    disabled={busy === listing.listingId}
-                    onClick={() => install(listing)}
-                  >
-                    {busy === listing.listingId
-                      ? 'Installing…'
-                      : listing.installed
-                        ? 'Install again'
-                        : 'Install'}
-                  </Button>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
-      )}
-    </Stack>
+    </AppShell>
   );
 }
 
 export default function MarketplacePage() {
-  return (
-    <AppShell>
-      <MarketplaceContent />
-    </AppShell>
-  );
+  return <MarketplaceContent />;
 }
