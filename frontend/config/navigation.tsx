@@ -1,5 +1,6 @@
 import type { SvgIconComponent } from '@mui/icons-material';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
@@ -78,6 +79,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Knowledge Studio', href: '/knowledge', icon: LibraryBooksIcon },
       { label: 'Memory', href: '/memory', icon: MemoryIcon },
       { label: 'GraphRAG', href: '/graphrag', icon: SchemaIcon },
+      { label: 'Advanced Ontology', href: '/advanced-ontology', icon: HubOutlinedIcon },
     ],
   },
   {

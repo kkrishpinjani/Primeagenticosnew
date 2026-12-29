@@ -10,6 +10,8 @@
 
 import { get, post, put, remove } from '@/services/api';
 import type {
+  N8nDemo,
+  N8nDemoRun,
   AgenticN8nInvocationPayload,
   AgenticN8nInvocationResult,
   N8nAuditEvent,
@@ -31,6 +33,11 @@ import type {
   N8nProjectResponse,
   N8nSearchResult,
   N8nTag,
+  N8nTemplateDetail,
+  N8nTemplateFacets,
+  N8nTemplateImportResult,
+  N8nTemplateList,
+  N8nTemplateQuery,
   N8nTagResponse,
   N8nUpdateWorkflowPayload,
   N8nUser,
@@ -172,6 +179,34 @@ class N8nService {
 
   async invoke(invocation: AgenticN8nInvocationPayload): Promise<AgenticN8nInvocationResult> {
     return post<AgenticN8nInvocationResult>('/n8n/agentic/invoke', invocation);
+  }
+
+  /* ====================================================== Template library */
+
+  async templates(query: N8nTemplateQuery = {}): Promise<N8nTemplateList> {
+    return get<N8nTemplateList>('/n8n/templates', query);
+  }
+
+  async templateFacets(): Promise<N8nTemplateFacets> {
+    return get<N8nTemplateFacets>('/n8n/templates/facets');
+  }
+
+  async template(id: string): Promise<N8nTemplateDetail> {
+    return get<N8nTemplateDetail>(`/n8n/templates/${id}`);
+  }
+
+  async importTemplate(id: string, name?: string): Promise<N8nTemplateImportResult> {
+    return post<N8nTemplateImportResult>(`/n8n/templates/${id}/import`, name ? { name } : {});
+  }
+
+  /* ============================================================ One-click demos */
+
+  async demos(): Promise<N8nDemo[]> {
+    return get<N8nDemo[]>('/n8n/demo');
+  }
+
+  async runDemo(slug: string, inputs: Record<string, string>, sessionId?: string): Promise<N8nDemoRun> {
+    return post<N8nDemoRun>(`/n8n/demo/${slug}/run`, { inputs, sessionId });
   }
 
   /* ================================================================= Search */

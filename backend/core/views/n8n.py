@@ -17,6 +17,7 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from app.schemas.n8n import (
+    N8nTemplateImportRequest,
     AgenticN8nInvocationRequest,
     N8nConnectionUpdateRequest,
     N8nCreateWorkflowRequest,
@@ -24,9 +25,11 @@ from app.schemas.n8n import (
     N8nGovernancePolicyRequest,
     N8nUpdateWorkflowRequest,
 )
+from app.services.n8n_demo_service import n8n_demo_service
 from app.services.n8n_credential_service import n8n_credential_service
 from app.services.n8n_execution_service import n8n_execution_service
 from app.services.n8n_governance_service import n8n_governance_service
+from app.services.n8n_template_service import n8n_template_service
 from app.services.n8n_workflow_service import n8n_workflow_service
 from core.api import parse
 from core.db import ServiceView
@@ -235,3 +238,63 @@ class N8nAgenticInvokeView(N8nView):
     def post(self, request):
         result = n8n_execution_service.invoke(self.db, parse(AgenticN8nInvocationRequest, request), self.actor)
         return Response(result, status=status.HTTP_202_ACCEPTED)
+
+
+# ======================================================= Template library
+class N8nTemplateListView(N8nView):
+    """Sales & Marketing template catalogue — read-only, any signed-in user."""
+
+    def get(self, request):
+        qp = request.query_params
+        ai = qp.get("ai")
+
+        def _int(key: str, default: int) -> int:
+            try:
+                return int(qp.get(key, default))
+            except (TypeError, ValueError):
+                return default
+
+        return Response(
+            n8n_template_service.list_templates(
+                q=qp.get("q", ""),
+                category=qp.get("category", ""),
+                tag=qp.get("tag", ""),
+                integration=qp.get("integration", ""),
+                ai=None if ai in (None, "") else ai.lower() in ("1", "true", "yes"),
+                limit=_int("limit", 24),
+                offset=_int("offset", 0),
+            )
+        )
+
+
+class N8nTemplateFacetsView(N8nView):
+    def get(self, request):
+        return Response(n8n_template_service.facets())
+
+
+class N8nTemplateDetailView(N8nView):
+    def get(self, request, template_id):
+        return Response(n8n_template_service.get_template(template_id))
+
+
+class N8nTemplateImportView(AdminN8nView):
+    """Copies a template into the connected n8n as an inactive workflow."""
+
+    def post(self, request, template_id):
+        body = parse(N8nTemplateImportRequest, request)
+        result = n8n_template_service.import_template(self.db, template_id, self.actor, body.name)
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+# ============================================================== One-click demos
+class N8nDemoListView(N8nView):
+    def get(self, request):
+        return Response(n8n_demo_service.list_demos())
+
+
+class N8nDemoRunView(N8nView):
+    """Runs one showcase workflow through its live n8n webhook."""
+
+    def post(self, request, slug):
+        data = request.data if isinstance(request.data, dict) else {}
+        return Response(n8n_demo_service.run(self.db, slug, data.get("inputs") or {}, data.get("sessionId")))

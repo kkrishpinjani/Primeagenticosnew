@@ -1,0 +1,448 @@
+{
+  "id": "SapMockServer001",
+  "name": "SAP S-4HANA + YOLO Mock Server (SIMULATED)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## SIMULATED SAP S/4HANA + YOLO camera\nThis workflow **pretends to be SAP**. It answers on the same style of path as SAP's OData APIs, with invented demo data. Nothing here is live SAP data.\n\n**Going live:** change `sap_base_url` in the main workflow and add SAP credentials, then switch this workflow off.",
+        "width": 1000,
+        "height": 200,
+        "color": 3
+      },
+      "id": "bc5f17d3-4911-5b04-a429-c6cd2b8d48f5",
+      "name": "Note Mock",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-yolo/detect",
+        "responseMode": "lastNode",
+        "options": {},
+        "httpMethod": "POST"
+      },
+      "id": "3c3bcba2-6569-5dc2-9eaa-b0506e4d803e",
+      "name": "POST YOLO Detect",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "4d27bf0c-da7c-5bba-b48b-662e37c90d7a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulated YOLO output: one bounding box per object seen on the rack.\nconst { scenario } = $input.first().json.body;\nif (scenario === 'blurry') return [{ json: { model: 'yolo-demo (simulated)', image_quality: 0.31, detections: [] } }];\nconst ok = scenario === 'all_ok';\nconst seen = [\n  ['pump_housing', 42, 0.94], ['impeller', ok ? 40 : 38, 0.91], ['electric_motor', ok ? 30 : 24, 0.93],\n  ['shaft_seal', ok ? 44 : 41, ok ? 0.88 : 0.56], ['bearing_6205', ok ? 90 : 91, 0.89], ['bolt_box_m12', 8, 0.96],\n];\nconst detections = [];\nseen.forEach(([cls, n, conf], row) => {\n  for (let i = 0; i < n; i++) detections.push({ class: cls, confidence: +(conf + (i % 3 - 1) * 0.02).toFixed(2), bbox: [i * 50, row * 60, 40, 40], camera: 'CAM-1' });\n});\n// Second camera sees some of the same objects again (duplicates), plus a few weak false detections.\nfor (let i = 0; i < 6; i++) detections.push({ class: 'pump_housing', confidence: 0.86, bbox: [i * 50 + 3, 2, 40, 40], camera: 'CAM-2' });\nfor (let i = 0; i < 4; i++) detections.push({ class: 'impeller', confidence: 0.28, bbox: [4000 + i * 60, 60, 40, 40], camera: 'CAM-2' });\nreturn [{ json: { model: 'yolo-demo (simulated)', image_quality: 0.92, detections } }];"
+      },
+      "id": "66a8af57-1b8f-5395-8b62-3cc8a275bfaf",
+      "name": "YOLO Detect Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_MATERIAL_STOCK_SRV/A_MatlStkInAcctMod",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "e0b74f3f-3e87-5743-b9a2-70acefd18150",
+      "name": "GET Material Stock",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "webhookId": "3f805c2e-e109-5671-a95b-c3829099a5dc"
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $input.first().json.query;\nif (q.simulate === 'sap_down') throw new Error('503 Service Unavailable (simulated SAP outage)');\nconst filter = String(q.$filter ?? '');\nconst all = [\n  ['CP-4001', '1200', 42, 0], ['CP-4002', '1200', 40, 0], ['CP-4003', '1200', 30, 2], ['CP-4004', '1200', 44, 4], ['CP-4005', '1200', 90, 6], ['CP-4006', '1200', 400, 40],\n  ['CP-4002', '1300', 35, 10], ['CP-4003', '1300', 16, 10], ['CP-4001', '1300', 12, 12], ['CP-4005', '1300', 40, 40],\n];\nconst plant = filter.match(/Plant eq '(\\w+)'/)?.[1];\nconst material = filter.match(/Material eq '([\\w-]+)'/)?.[1];\nconst results = all.filter(r => (!plant || r[1] === plant) && (!material || r[0] === material))\n  .map(([Material, Plant, qty, reserved]) => ({ Material, Plant, StorageLocation: 'CP01', InventoryStockType: '01', MatlWrhsStkQtyInMatlBaseUnit: String(qty), DemoReservedQty: String(reserved), MaterialBaseUnit: 'EA' }));\nreturn [{ json: { d: { results } } }];"
+      },
+      "id": "84dc9da9-e155-5734-b162-206eb4e6e0c2",
+      "name": "Material Stock Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_BILL_OF_MATERIAL_SRV/MaterialBOMItem",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "4121b6d6-38c0-5936-b488-8a81f1bc88d8",
+      "name": "GET Bill of Material",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "webhookId": "dc74812c-0c5a-5300-a07e-f8eb5a6fd1c4"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = [\n  ['CP-4001', 'Pump Housing', 1, 48], ['CP-4002', 'Impeller', 1, 22], ['CP-4003', 'Electric Motor 1.5 kW', 1, 95],\n  ['CP-4004', 'Shaft Seal', 1, 6.5], ['CP-4005', 'Bearing 6205', 2, 7], ['CP-4006', 'Hex Bolt M12', 8, 0.35],\n];\nreturn [{ json: { d: { results: rows.map(([BillOfMaterialComponent, ComponentDescription, qty, price]) => ({ Material: 'FG-2001', BillOfMaterialComponent, ComponentDescription, BillOfMaterialItemQuantity: String(qty), DemoStandardPrice: String(price), Currency: 'USD' })) } } }];"
+      },
+      "id": "f68a03c3-5984-560a-8b40-1e33ca69c3e5",
+      "name": "Bill of Material Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_PRODUCTION_ORDER_2_SRV/A_ProductionOrder_2",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a7d73eec-c13d-57f1-90ce-49627c198637",
+      "name": "GET Production Order",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "c4ff8aa5-cf2a-5fde-9422-44ba3e51e54b"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { d: { results: [{ ManufacturingOrder: '1000457', Material: 'FG-2001', MaterialName: 'Finished Pump Assembly', ProductionPlant: '1200', DemoDaysUntilStart: 10 }] } } }];"
+      },
+      "id": "4346756f-6fba-5da7-ae09-8ab5a5d4c2c3",
+      "name": "Production Order Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_INFORECORD_PROCESS_SRV/A_PurchasingInfoRecord",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "e7def45c-ef4b-5d75-b598-7ac93eefb70c",
+      "name": "GET Supplier Info",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        560,
+        200
+      ],
+      "webhookId": "805fcac4-c805-50ac-b99a-da65aadb467b"
+    },
+    {
+      "parameters": {
+        "jsCode": "// supplier, unit price, lead time (days), quality score, minimum order quantity\nconst data = {\n  'CP-4001': [['CastWorks India', 48, 9, 92, 10]],\n  'CP-4002': [['Metro Alloys', 22, 6, 90, 10]],\n  'CP-4003': [['Volt Motors', 95, 14, 95, 5], ['Prime Conductors', 102, 8, 91, 5], ['RapidDrive', 118, 4, 84, 1]],\n  'CP-4004': [['SealTech', 6.5, 5, 93, 20], ['FluidTech', 7.1, 3, 88, 10]],\n  'CP-4005': [['BearingHub', 7, 7, 94, 50]],\n  'CP-4006': [['FastenPro', 0.35, 4, 90, 500]],\n};\nconst material = String($input.first().json.query.$filter ?? '').match(/Material eq '([\\w-]+)'/)?.[1];\nreturn [{ json: { d: { results: (data[material] ?? []).map(([Supplier, NetPriceAmount, MaterialPlannedDeliveryDurn, DemoQualityScore, MinimumPurchaseOrderQuantity]) => ({ Material: material, Supplier, NetPriceAmount, MaterialPlannedDeliveryDurn, DemoQualityScore, MinimumPurchaseOrderQuantity })) } } }];"
+      },
+      "id": "fa09a7d1-5cf0-5d22-ad75-949d72d2cfdf",
+      "name": "Supplier Info Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_PHYSICAL_INVENTORY_DOC_SRV/A_PhysInventoryDocHeader",
+        "responseMode": "lastNode",
+        "options": {},
+        "httpMethod": "POST"
+      },
+      "id": "3cd0cf47-3f64-5e1b-94c4-07362f147667",
+      "name": "POST Physical Inventory Doc",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        200
+      ],
+      "webhookId": "b7d93dd8-ac1e-5c44-aef7-53d1c37d2363"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Real SAP rejects a write without a CSRF token, so the mock does too.\nconst req = $input.first().json;\nif (req.headers['x-csrf-token'] !== 'DEMO-CSRF-TOKEN') throw new Error('403 CSRF token validation failed (simulated SAP)');\nconst b = req.body;\nconst hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 90000, 7) + 10000;\n\nreturn [{ json: { d: { PhysicalInventoryDocument: '1000' + hash(b.Reference + b.Material), FiscalYear: String(new Date().getFullYear()), Material: b.Material, Plant: b.Plant } } }];"
+      },
+      "id": "17b73052-8687-51ed-b83c-5840f2fbbc4e",
+      "name": "Physical Inventory Doc Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_PHYSICAL_INVENTORY_DOC_SRV/PostDifferences",
+        "responseMode": "lastNode",
+        "options": {},
+        "httpMethod": "POST"
+      },
+      "id": "53898385-7ed9-530a-b064-a8de1075e8e5",
+      "name": "POST Post Difference",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "24cb819e-7337-5e4c-8efb-7e90514dd57b"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Real SAP rejects a write without a CSRF token, so the mock does too.\nconst req = $input.first().json;\nif (req.headers['x-csrf-token'] !== 'DEMO-CSRF-TOKEN') throw new Error('403 CSRF token validation failed (simulated SAP)');\nconst b = req.body;\nconst hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 90000, 7) + 10000;\n\nreturn [{ json: { d: { MaterialDocument: '49000' + hash(b.PhysicalInventoryDocument), GoodsMovementType: Number(b.DifferenceQuantity) < 0 ? '702' : '701', QuantityInEntryUnit: String(Math.abs(b.DifferenceQuantity)) } } }];"
+      },
+      "id": "1cc79f98-f0fb-54ce-939e-3d24587a93ab",
+      "name": "Post Difference Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_MATERIAL_DOCUMENT_SRV/A_MaterialDocumentHeader",
+        "responseMode": "lastNode",
+        "options": {},
+        "httpMethod": "POST"
+      },
+      "id": "aede261b-6cd1-5df5-8a83-9f1a68c40ea6",
+      "name": "POST Stock Transfer",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        560,
+        400
+      ],
+      "webhookId": "31d54941-60e9-5e0a-8f7b-e08b8d8648b2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Real SAP rejects a write without a CSRF token, so the mock does too.\nconst req = $input.first().json;\nif (req.headers['x-csrf-token'] !== 'DEMO-CSRF-TOKEN') throw new Error('403 CSRF token validation failed (simulated SAP)');\nconst b = req.body;\nconst hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 90000, 7) + 10000;\n\nreturn [{ json: { d: { MaterialDocument: '49100' + hash(b.Reference + b.Material), GoodsMovementType: b.GoodsMovementType, Material: b.Material } } }];"
+      },
+      "id": "28bb77ac-a83c-562a-952f-71688728ef46",
+      "name": "Stock Transfer Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/API_PURCHASEREQ_PROCESS_SRV/A_PurchaseRequisitionHeader",
+        "responseMode": "lastNode",
+        "options": {},
+        "httpMethod": "POST"
+      },
+      "id": "8afebf2c-b751-5fb7-a91b-81649c38471f",
+      "name": "POST Purchase Requisition",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        400
+      ],
+      "webhookId": "37310b19-4c4c-541e-bb08-37e2e75324e7"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Real SAP rejects a write without a CSRF token, so the mock does too.\nconst req = $input.first().json;\nif (req.headers['x-csrf-token'] !== 'DEMO-CSRF-TOKEN') throw new Error('403 CSRF token validation failed (simulated SAP)');\nconst b = req.body;\nconst hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 90000, 7) + 10000;\n\nreturn [{ json: { d: { PurchaseRequisition: '10' + hash(b.Reference + b.Material), PurchaseRequisitionType: 'NB', Material: b.Material } } }];"
+      },
+      "id": "521bcdca-4000-521e-a13d-e22c5f5766ae",
+      "name": "Purchase Requisition Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "path": "mock-sap/csrf-token",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d9d58cbe-4d94-58f1-aa4b-25030c9772be",
+      "name": "GET CSRF Token",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        600
+      ],
+      "webhookId": "8ed121c2-f2c0-53bb-8474-f682d4b3d313"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"d\":{}}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "x-csrf-token",
+                "value": "DEMO-CSRF-TOKEN"
+              }
+            ]
+          }
+        }
+      },
+      "id": "beeb5cbb-b5c3-5972-b616-c9e2c9a85a3a",
+      "name": "Return CSRF Token",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "POST YOLO Detect": {
+      "main": [
+        [
+          {
+            "node": "YOLO Detect Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Material Stock": {
+      "main": [
+        [
+          {
+            "node": "Material Stock Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Bill of Material": {
+      "main": [
+        [
+          {
+            "node": "Bill of Material Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Production Order": {
+      "main": [
+        [
+          {
+            "node": "Production Order Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Supplier Info": {
+      "main": [
+        [
+          {
+            "node": "Supplier Info Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Physical Inventory Doc": {
+      "main": [
+        [
+          {
+            "node": "Physical Inventory Doc Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Post Difference": {
+      "main": [
+        [
+          {
+            "node": "Post Difference Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Stock Transfer": {
+      "main": [
+        [
+          {
+            "node": "Stock Transfer Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Purchase Requisition": {
+      "main": [
+        [
+          {
+            "node": "Purchase Requisition Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET CSRF Token": {
+      "main": [
+        [
+          {
+            "node": "Return CSRF Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "staticData": null,
+  "meta": null,
+  "tags": []
+}

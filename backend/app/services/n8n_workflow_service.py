@@ -138,6 +138,14 @@ class N8nWorkflowService:
             workflows = [w for w in workflows if needle in w["name"].lower() or needle in (w.get("description") or "").lower()]
         if status_filter:
             workflows = [w for w in workflows if w["status"] == status_filter]
+        # Pin the "Demo N - ..." showcase workflows on top (in numeric order),
+        # then the remaining active workflows, then everything else by name.
+        workflows.sort(key=lambda w: (
+            not w["name"].lower().startswith("demo "),
+            w["name"] if w["name"].lower().startswith("demo ") else "",
+            w["status"] != "active",
+            w["name"].lower(),
+        ))
         return workflows
 
     def get_workflow(self, db: Session, workflow_id: str) -> dict:

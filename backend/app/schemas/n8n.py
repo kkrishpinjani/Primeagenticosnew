@@ -155,6 +155,10 @@ class N8nCreateWorkflowRequest(BaseModel):
     tags: list[str] = Field(default_factory=list)
 
 
+class N8nTemplateImportRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class N8nUpdateWorkflowRequest(BaseModel):
     name: str | None = None
     nodes: list[dict] | None = None

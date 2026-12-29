@@ -1,0 +1,2515 @@
+{
+  "id": "SapVisionFlow001",
+  "name": "SAP Vision Inventory - YOLO to SAP (DEMO)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# AI Vision Inventory → SAP S/4HANA\n**Camera (YOLO) counts components → compare with SAP book stock → post differences → check production order → transfer or buy what is missing → AI summary**\n\n### SIMULATED DEMO DATA. Not connected to a live SAP system.\nEvery *SAP:* node calls the workflow *SAP S-4HANA + YOLO Mock Server*. To demo: press **Execute workflow** on *Run Demo Manually*.",
+        "width": 1180,
+        "height": 230,
+        "color": 5
+      },
+      "id": "ea35541a-2104-5142-bfc8-256decece23d",
+      "name": "Note Title",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -760
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Capture and YOLO detection\nThree ways to start. Checks the request and image quality, removes duplicate and weak detections, counts each component.",
+        "width": 1420,
+        "height": 920,
+        "color": 4
+      },
+      "id": "e009f9a0-7a64-5e86-9196-44c4621ab8ea",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Read SAP\nStock, bill of material and production order. If SAP is down it retries 3 times, then stops safely.",
+        "width": 1140,
+        "height": 920,
+        "color": 6
+      },
+      "id": "49043a4f-7435-5b6e-b17a-cc3be8d50bbc",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Physical count vs SAP book stock\n**Match** → nothing to do. **Small difference** → posted to SAP automatically. **Large** → supervisor approval. **Camera unsure** → manual recount.",
+        "width": 1420,
+        "height": 920,
+        "color": 3
+      },
+      "id": "ebe1ffe0-3f1f-5133-b9f5-30565f099428",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Production check and replenishment\nExplodes the BOM for the order. Shortages are covered from another plant first, then from the best-scoring supplier. Expensive purchases need manager approval.",
+        "width": 1900,
+        "height": 920,
+        "color": 2
+      },
+      "id": "4eeb5443-890b-59eb-894a-b3c7f6bb6a4e",
+      "name": "Note 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4020,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. AI summary, alerts and reply\nNumbers are calculated by code. The local AI model only writes the text, and a rule-based summary is used if it is offline.",
+        "width": 1720,
+        "height": 920,
+        "color": 7
+      },
+      "id": "d29e3bf9-bfcc-5516-9a2f-7d2f387fb86b",
+      "name": "Note 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5960,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 6. Human approval (separate entry point)\nSupervisor or manager approves or rejects a pending item by its `approval_id`. Only then is it written to SAP.",
+        "width": 2140,
+        "height": 560,
+        "color": 1
+      },
+      "id": "bbd81096-7734-586a-9b72-a193210b69d3",
+      "name": "Note 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "path": "sap-vision-inventory",
+        "responseMode": "responseNode",
+        "options": {},
+        "httpMethod": "POST"
+      },
+      "id": "656fa14a-d1b0-5ed7-bbd6-05bf2f455321",
+      "name": "Camera / Dify Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -240
+      ],
+      "webhookId": "a57a1f14-d307-52ee-90f3-d367a44abe65"
+    },
+    {
+      "parameters": {},
+      "id": "25c32d09-98c9-5e8b-bb27-2ebf5fb776dd",
+      "name": "Run Demo Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 22 * * 1-6"
+            }
+          ]
+        }
+      },
+      "id": "ad7080bd-c963-5b57-b580-133f285c6127",
+      "name": "Nightly Cycle Count (off)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        160
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---------- SETTINGS (edit here) ----------\nconst cfg = {\n  sap_base_url: 'http://127.0.0.1:5678/webhook/mock-sap',   // later: https://<tenant>/sap/opu/odata/sap\n  yolo_url: 'http://127.0.0.1:5678/webhook/mock-yolo/detect',\n  ollama_url: 'http://host.docker.internal:11434/api/generate',\n  ollama_model: 'qwen2.5:7b',\n  min_confidence: 0.5,          // weaker detections are ignored\n  recount_confidence: 0.65,     // average below this = manual recount\n  auto_post_percent: 5,         // differences up to 5 % ...\n  auto_post_value: 250,         // ... and up to 250 USD are posted automatically\n  pr_approval_value: 1000,      // purchases above 1000 USD need a manager\n};\n// ------------------------------------------\nconst input = $input.first().json;\nconst b = input.body ?? {};\nconst scenario = String(b.scenario ?? 'mixed').trim().toLowerCase();\nconst build = b.build_quantity === undefined || b.build_quantity === '' ? (scenario === 'all_ok' ? 20 : 40) : Number(b.build_quantity);\nconst plant = String(b.plant || '1200').trim();\nconst errors = [];\nif (plant !== '1200') errors.push(`Plant ${plant} has no camera in this demo. Use plant 1200.`);\nif (!Number.isInteger(build) || build < 1 || build > 500) errors.push('build_quantity must be a whole number from 1 to 500.');\nif (!['mixed', 'all_ok', 'blurry', 'sap_down'].includes(scenario)) errors.push('scenario must be mixed, all_ok, blurry or sap_down.');\nif (b.detections !== undefined && !Array.isArray(b.detections)) errors.push('detections must be a list.');\nreturn [{ json: {\n  demo_notice: 'SIMULATED DATA - not connected to a live SAP system',\n  scan_id: 'SCAN-' + Date.now(),\n  plant, storage_location: 'CP01', scenario, build_quantity: build,\n  ai_enabled: b.ai_summary !== false && b.ai_summary !== 'false',\n  detections: b.detections ?? null, image_quality: b.image_quality ?? 1,\n  valid: errors.length === 0, errors, cfg,\n} }];"
+      },
+      "id": "80f12410-bf48-5a26-a6c6-496c723c7485",
+      "name": "Normalise Scan Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6b654a4b-a2ac-5096-9a36-f61434004174",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "98e5502a-f05b-5805-b232-4323cdc23f08",
+      "name": "Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nreturn [{ json: { demo_notice: r.demo_notice, status: 'INVALID_REQUEST', errors: r.errors } }];"
+      },
+      "id": "9b13ed51-6fe9-5f23-907f-12ef7c8875d7",
+      "name": "Build Error Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "fbc84d53-c503-5a40-a9f4-3043510f2f6c",
+      "name": "Reply: Invalid Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "915bc44f-1c43-5d04-9069-ca710f513aa8",
+              "leftValue": "={{ Array.isArray($json.detections) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "5ab526f6-410f-5da8-9aed-7c21fb815763",
+      "name": "Real YOLO Data Sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// A real YOLO service can POST its own detections: [{class, confidence, bbox:[x,y,w,h]}]\nconst r = $input.first().json;\nreturn [{ json: { model: 'external YOLO', image_quality: Number(r.image_quality), detections: r.detections } }];"
+      },
+      "id": "3b69d3d7-5e4d-5165-9c76-2ad6fcdc7459",
+      "name": "Use Supplied Detections",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.cfg.yolo_url }}",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ scan_id: $json.scan_id, scenario: $json.scenario }) }}"
+      },
+      "id": "85687670-a5ec-5f55-b83e-4f6a00a03938",
+      "name": "YOLO: Detect Components",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        20
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fd8fa133-6d71-5dac-81a8-26cb85ed5355",
+              "leftValue": "={{ $json.image_quality >= 0.6 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "dc7e7947-74d6-5d56-8341-4f179c46c4e9",
+      "name": "Image Clear Enough?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Normalise Scan Request').first().json;\nreturn [{ json: { demo_notice: r.demo_notice, scan_id: r.scan_id, status: 'RESCAN_REQUIRED', image_quality: $input.first().json.image_quality, message: 'Image is too blurry to count safely. Nothing was written to SAP. Please take the photo again.' } }];"
+      },
+      "id": "5d68532b-44a1-570b-9341-10453eed9295",
+      "name": "Ask for New Photo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "836c442a-2dfe-509b-9246-47afc29cdece",
+      "name": "Reply: Rescan Needed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { cfg } = $('Normalise Scan Request').first().json;\n// YOLO class -> SAP material. A bolt box holds 50 bolts.\nconst map = { pump_housing: ['CP-4001', 1], impeller: ['CP-4002', 1], electric_motor: ['CP-4003', 1], shaft_seal: ['CP-4004', 1], bearing_6205: ['CP-4005', 1], bolt_box_m12: ['CP-4006', 50] };\nconst iou = (a, b) => {\n  const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);\n  const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);\n  if (w <= 0 || h <= 0) return 0;\n  return w * h / (a[2] * a[3] + b[2] * b[3] - w * h);\n};\nconst raw = $input.first().json.detections;\nconst strong = raw.filter(d => Number(d.confidence) >= cfg.min_confidence).sort((a, b) => b.confidence - a.confidence);\nconst kept = [];\nfor (const d of strong) {\n  const twice = Array.isArray(d.bbox) && kept.some(k => k.class === d.class && Array.isArray(k.bbox) && iou(k.bbox, d.bbox) > 0.6);\n  if (!twice) kept.push(d);\n}\nconst counts = {}; const unknown = new Set();\nfor (const d of kept) {\n  if (!map[d.class]) { unknown.add(d.class); continue; }\n  const [material, units] = map[d.class];\n  const c = counts[material] ??= { counted: 0, objects: 0, confSum: 0 };\n  c.counted += units; c.objects += 1; c.confSum += Number(d.confidence);\n}\nfor (const c of Object.values(counts)) { c.avg_confidence = +(c.confSum / c.objects).toFixed(2); delete c.confSum; }\nreturn [{ json: { counts, vision: { raw_detections: raw.length, weak_ignored: raw.length - strong.length, duplicates_removed: strong.length - kept.length, objects_counted: kept.length - kept.filter(d => unknown.has(d.class)).length, unknown_classes: [...unknown] } } }];"
+      },
+      "id": "6b728d63-65bd-527a-a6d9-8a864218c84a",
+      "name": "Remove Duplicates and Count",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/csrf-token",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "fetch"
+            }
+          ]
+        }
+      },
+      "id": "f2c37808-0312-571a-95c2-11df8a5900df",
+      "name": "SAP: Get CSRF Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1660,
+        -40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_MATERIAL_STOCK_SRV/A_MatlStkInAcctMod",
+        "options": {
+          "timeout": 15000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "=Plant eq '{{ $('Normalise Scan Request').first().json.plant }}'"
+            },
+            {
+              "name": "simulate",
+              "value": "={{ $('Normalise Scan Request').first().json.scenario }}"
+            }
+          ]
+        }
+      },
+      "id": "5b042faa-f3a3-583b-9485-c579e016c76b",
+      "name": "SAP: Read Material Stock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1880,
+        -40
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Normalise Scan Request').first().json;\nreturn [{ json: { demo_notice: r.demo_notice, scan_id: r.scan_id, status: 'SAP_UNAVAILABLE', message: 'SAP did not answer after 3 attempts. The count was not posted. Please run the scan again later.', counted: $('Remove Duplicates and Count').first().json.counts } }];"
+      },
+      "id": "150b0baa-41fc-51c3-b149-d5148c876a98",
+      "name": "SAP Not Reachable",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "id": "721a8c58-47fa-5e1c-b16c-5cb8dbcf1362",
+      "name": "Reply: SAP Down",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2100,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_BILL_OF_MATERIAL_SRV/MaterialBOMItem",
+        "options": {
+          "timeout": 15000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "Material eq 'FG-2001'"
+            }
+          ]
+        }
+      },
+      "id": "e5c7c1f8-8377-5ee5-8709-2972a9dc95bf",
+      "name": "SAP: Read Bill of Material",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2100,
+        -200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_PRODUCTION_ORDER_2_SRV/A_ProductionOrder_2",
+        "options": {
+          "timeout": 15000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "Material eq 'FG-2001'"
+            }
+          ]
+        }
+      },
+      "id": "700d0086-ecc2-5753-b611-9f2fd1b818c7",
+      "name": "SAP: Read Production Order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2100,
+        20
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "28d3289d-cff2-54a1-9eab-7937dd945b5c",
+      "name": "Wait for SAP Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2340,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { cfg, scan_id, plant } = $('Normalise Scan Request').first().json;\nconst counts = $('Remove Duplicates and Count').first().json.counts;\nconst stock = $('SAP: Read Material Stock').first().json.d.results;\nconst bom = $('SAP: Read Bill of Material').first().json.d.results;\nreturn bom.map(p => {\n  const s = stock.find(x => x.Material === p.BillOfMaterialComponent);\n  const book = Number(s?.MatlWrhsStkQtyInMatlBaseUnit ?? 0);\n  const price = Number(p.DemoStandardPrice);\n  const seen = counts[p.BillOfMaterialComponent];\n  const counted = seen ? seen.counted : null;\n  const diff = seen ? counted - book : 0;\n  const pct = book ? +(diff / book * 100).toFixed(1) : (diff ? 100 : 0);\n  const value = +(diff * price).toFixed(2);\n  let decision, reason;\n  if (!seen) { decision = 'RECOUNT'; reason = 'Component not seen by the camera'; }\n  else if (seen.avg_confidence < cfg.recount_confidence) { decision = 'RECOUNT'; reason = `Camera confidence only ${seen.avg_confidence}`; }\n  else if (diff === 0) { decision = 'MATCH'; reason = 'Count equals SAP stock'; }\n  else if (Math.abs(pct) <= cfg.auto_post_percent && Math.abs(value) <= cfg.auto_post_value) { decision = 'AUTO_POST'; reason = 'Small difference within tolerance'; }\n  else { decision = 'APPROVAL'; reason = `Difference ${pct} % / ${value} USD is above tolerance`; }\n  return { json: { scan_id, plant, material: p.BillOfMaterialComponent, description: p.ComponentDescription, per_unit: Number(p.BillOfMaterialItemQuantity), unit_price: price,\n    book_stock: book, counted, reserved: Number(s?.DemoReservedQty ?? 0), difference: diff, difference_percent: pct, difference_value: value, confidence: seen?.avg_confidence ?? null, decision, reason } };\n});"
+      },
+      "id": "09a596fd-e3c0-5300-a4bc-6a10aca735db",
+      "name": "Compare Count with SAP Stock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2620,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c96a2036-f931-564f-943c-373a81b86fb3",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "MATCH",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MATCH"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2ade9891-6355-567d-9aa8-35795fafb7f4",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "AUTO_POST",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "AUTO_POST"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5a1fd4f9-6d7c-5e9b-b922-2e9a3e058e89",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "APPROVAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "APPROVAL"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "00e1fc82-9e92-5f66-b337-016a753a3226",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "RECOUNT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "RECOUNT"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3b55b323-68df-5439-bd06-6364daa86db2",
+      "name": "Difference Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2840,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return { json: { ...$json, result: 'No posting needed', usable_stock: $json.counted } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "d84dc35d-8799-5938-be61-4114b0db2543",
+      "name": "Stock Correct",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_PHYSICAL_INVENTORY_DOC_SRV/A_PhysInventoryDocHeader",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $('SAP: Get CSRF Token').first().json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Reference: $json.scan_id, Material: $json.material, Plant: $json.plant, StorageLocation: 'CP01', CountedQuantity: $json.counted }) }}"
+      },
+      "id": "41fc7ea2-a007-5905-a30c-d204c42ea7fe",
+      "name": "SAP: Create Inventory Document",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_PHYSICAL_INVENTORY_DOC_SRV/PostDifferences",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $('SAP: Get CSRF Token').first().json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ PhysicalInventoryDocument: $json.d.PhysicalInventoryDocument, DifferenceQuantity: $('Difference Decision').item.json.difference }) }}"
+      },
+      "id": "0c52e904-6e9f-5e6e-a7f2-545747020dc2",
+      "name": "SAP: Post Difference 701-702",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $('Difference Decision').item.json;\nreturn { json: { ...row, result: 'Posted to SAP (simulated)', sap_document: $json.d.MaterialDocument, movement_type: $json.d.GoodsMovementType, usable_stock: row.counted } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "0d0c1f8f-1324-5994-b51d-c8f3af12cd14",
+      "name": "Record SAP Posting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pending items are remembered by the published workflow so section 6 can finish them later.\nconst store = $getWorkflowStaticData('global');\nstore.pending ??= {};\nconst out = $input.all().map(({ json: r }) => {\n  const approval_id = `${r.scan_id}-STOCK-${r.material}`;\n  store.pending[approval_id] = { type: 'STOCK', created_at: new Date().toISOString(), data: r };\n  return { json: { ...r, approval_id, result: 'Waiting for supervisor approval', usable_stock: Math.min(r.counted, r.book_stock) } };\n});\nconst keys = Object.keys(store.pending);\nkeys.slice(0, Math.max(0, keys.length - 100)).forEach(k => delete store.pending[k]);\nreturn out;"
+      },
+      "id": "72169e4c-0bc4-552f-abe8-5337f25d37cb",
+      "name": "Queue: Supervisor Approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Until someone recounts, plan with the lower (safer) number.\nconst usable = $json.counted === null ? $json.book_stock : Math.min($json.counted, $json.book_stock);\nreturn { json: { ...$json, result: 'Manual recount task created (simulated)', usable_stock: usable } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "ccb4a5f4-c8f0-5f39-8699-0f6b00a27fcc",
+      "name": "Create Recount Task",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "889a7599-55ab-521a-ad03-42adbc437b79",
+      "name": "Collect Stock Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        3760,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { build_quantity } = $('Normalise Scan Request').first().json;\nconst order = $('SAP: Read Production Order').first().json.d.results[0];\nreturn $input.all().map(({ json: r }) => {\n  const required = r.per_unit * build_quantity;\n  const free = Math.max(0, r.usable_stock - r.reserved);\n  return { json: { ...r, production_order: order.ManufacturingOrder, days_until_start: order.DemoDaysUntilStart, required, free_stock: free,\n    shortage: Math.max(0, required - free), can_build: Math.floor(free / r.per_unit) } };\n}).sort((a, b) => a.json.material.localeCompare(b.json.material));"
+      },
+      "id": "fc5f867d-6cec-584c-8cc1-28ee02e31a45",
+      "name": "Explode BOM for Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4100,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d92588fd-9199-5873-bf6f-f56ba5330863",
+              "leftValue": "={{ $json.shortage > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b2f4db56-562b-5a43-a7b3-ef405c36e374",
+      "name": "Component Short?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4320,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return { json: { material: $json.material, action: 'NONE' } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "cb765703-1f30-535a-aa2e-b042da5c0cd3",
+      "name": "Component Available",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4980,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_MATERIAL_STOCK_SRV/A_MatlStkInAcctMod",
+        "options": {
+          "timeout": 15000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "=Material eq '{{ $json.material }}'"
+            }
+          ]
+        }
+      },
+      "id": "f5392276-dbf2-5673-a293-6748857b77a2",
+      "name": "SAP: Check Other Plants",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4540,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_INFORECORD_PROCESS_SRV/A_PurchasingInfoRecord",
+        "options": {
+          "timeout": 15000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "=Material eq '{{ $('Component Short?').item.json.material }}'"
+            }
+          ]
+        }
+      },
+      "id": "8576a75e-6661-512b-b8a3-50177e2f4341",
+      "name": "SAP: Get Supplier Offers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4760,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "const { cfg, plant } = $('Normalise Scan Request').first().json;\nconst short = $('Component Short?').all(0);\nconst others = $('SAP: Check Other Plants').all();\nconst offers = $input.all();\nconst out = [];\nshort.forEach(({ json: r }, i) => {\n  const base = { scan_id: r.scan_id, material: r.material, description: r.description, plant, shortage: r.shortage };\n  let open = r.shortage;\n  // 1) free stock in other plants (2 days by truck)\n  for (const s of others[i].json.d.results.filter(s => s.Plant !== plant)) {\n    const free = Math.max(0, Number(s.MatlWrhsStkQtyInMatlBaseUnit) - Number(s.DemoReservedQty));\n    const qty = Math.min(open, free);\n    if (qty > 0) { out.push({ json: { ...base, action: 'TRANSFER', quantity: qty, from_plant: s.Plant, lead_time_days: 2 }, pairedItem: i }); open -= qty; }\n  }\n  if (open <= 0) return;\n  // 2) supplier score: 50 % price, 30 % delivery time, 20 % quality. Late suppliers only if nobody is on time.\n  const all = offers[i].json.d.results;\n  const onTime = all.filter(o => o.MaterialPlannedDeliveryDurn <= r.days_until_start);\n  const pool = onTime.length ? onTime : all;\n  if (!pool.length) { out.push({ json: { ...base, action: 'PURCHASE_APPROVAL', quantity: open, supplier: null, value: 0, lead_time_days: null, note: 'No supplier on record' }, pairedItem: i }); return; }\n  const minPrice = Math.min(...pool.map(o => o.NetPriceAmount)), minLead = Math.min(...pool.map(o => o.MaterialPlannedDeliveryDurn));\n  const best = pool.map(o => ({ ...o, score: +(50 * minPrice / o.NetPriceAmount + 30 * minLead / o.MaterialPlannedDeliveryDurn + 0.2 * o.DemoQualityScore).toFixed(1) })).sort((a, b) => b.score - a.score)[0];\n  const qty = Math.max(open, best.MinimumPurchaseOrderQuantity);\n  const value = +(qty * best.NetPriceAmount).toFixed(2);\n  out.push({ json: { ...base, action: value > cfg.pr_approval_value ? 'PURCHASE_APPROVAL' : 'PURCHASE', quantity: qty, supplier: best.Supplier, supplier_score: best.score, suppliers_compared: all.length, unit_price: best.NetPriceAmount, value, lead_time_days: best.MaterialPlannedDeliveryDurn, on_time: onTime.length > 0 }, pairedItem: i });\n});\nreturn out;"
+      },
+      "id": "21624624-c7eb-57cf-a382-c15c4ec71f00",
+      "name": "Choose Best Source",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4980,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2fc5c331-5ec2-587f-b7d9-50f7fe897595",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "TRANSFER",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "TRANSFER"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "63901330-8d33-5b95-b298-dc6558c6f720",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "PURCHASE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PURCHASE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e768282c-6b8c-5b09-ae80-150fd53a98d7",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "PURCHASE_APPROVAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PURCHASE_APPROVAL"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f41ccd41-56f8-5794-9e8d-7706b850d8dd",
+      "name": "Replenishment Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5200,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_MATERIAL_DOCUMENT_SRV/A_MaterialDocumentHeader",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $('SAP: Get CSRF Token').first().json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Reference: $json.scan_id, GoodsMovementType: '303', Material: $json.material, Plant: $json.from_plant, IssuingOrReceivingPlant: $json.plant, QuantityInEntryUnit: String($json.quantity) }) }}"
+      },
+      "id": "bd7eb33a-5ee3-5122-8135-704829b9a930",
+      "name": "SAP: Post Stock Transfer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5420,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.sap_base_url }}/API_PURCHASEREQ_PROCESS_SRV/A_PurchaseRequisitionHeader",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $('SAP: Get CSRF Token').first().json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Reference: $json.scan_id, PurchaseRequisitionType: 'NB', Material: $json.material, Plant: $json.plant, RequestedQuantity: String($json.quantity), Supplier: $json.supplier }) }}"
+      },
+      "id": "7c202743-a0d5-5d6d-ac61-f40f26694b66",
+      "name": "SAP: Create Purchase Requisition",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5420,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $('Replenishment Route').item.json;\nreturn { json: { ...row, result: 'Stock transfer posted (simulated)', sap_document: $json.d.MaterialDocument } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "422b7615-5963-5d7d-a756-e1fa2830509d",
+      "name": "Transfer Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5620,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $('Replenishment Route').item.json;\nreturn { json: { ...row, result: 'Purchase requisition created (simulated)', sap_document: $json.d.PurchaseRequisition } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "dad412f9-fd71-5dfa-ac4b-3bbe289e1fbd",
+      "name": "Requisition Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5620,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pending items are remembered by the published workflow so section 6 can finish them later.\nconst store = $getWorkflowStaticData('global');\nstore.pending ??= {};\nconst out = $input.all().map(({ json: r }) => {\n  const approval_id = `${r.scan_id}-BUY-${r.material}`;\n  store.pending[approval_id] = { type: 'BUY', created_at: new Date().toISOString(), data: r };\n  return { json: { ...r, approval_id, result: 'Waiting for manager approval' } };\n});\nconst keys = Object.keys(store.pending);\nkeys.slice(0, Math.max(0, keys.length - 100)).forEach(k => delete store.pending[k]);\nreturn out;"
+      },
+      "id": "9aa14ad5-f839-54a0-a849-26a1fd0cf109",
+      "name": "Queue: Manager Approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5420,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "c7707f54-2aa4-5cc1-ba2f-b3b546ea7bca",
+      "name": "Collect Replenishment",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        5780,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $('Normalise Scan Request').first().json;\nconst parts = $('Explode BOM for Order').all().map(i => i.json);\nconst actions = $input.all().map(i => i.json).filter(a => a.action !== 'NONE').sort((a, b) => a.material.localeCompare(b.material));\nconst canBuild = Math.min(...parts.map(p => p.can_build));\nconst bottleneck = parts.find(p => p.can_build === canBuild);\nconst pending = [...parts, ...actions].filter(x => x.approval_id);\nconst short = parts.filter(p => p.shortage > 0);\nconst leads = actions.map(a => a.lead_time_days);\nconst days = leads.includes(null) ? null : Math.max(0, ...leads);\nconst start = parts[0].days_until_start;\nconst enough = canBuild >= req.build_quantity;\nconst status = enough && !pending.length ? 'NORMAL' : canBuild < req.build_quantity * 0.6 || days === null || days > start ? 'CRITICAL' : 'WARNING';\nreturn [{ json: {\n  demo_notice: req.demo_notice, scan_id: req.scan_id, plant: req.plant, status,\n  vision: $('Remove Duplicates and Count').first().json.vision,\n  production: { order: parts[0].production_order, product: 'FG-2001 Finished Pump Assembly', planned: req.build_quantity, can_build_now: Math.min(canBuild, req.build_quantity), starts_in_days: start,\n    bottleneck: enough ? null : `${bottleneck.material} ${bottleneck.description}`, parts_complete_in_days: enough ? 0 : days },\n  kpi: { components_checked: parts.length, matched: parts.filter(p => p.decision === 'MATCH').length, posted_automatically: parts.filter(p => p.decision === 'AUTO_POST').length,\n    waiting_approval: pending.length, recounts: parts.filter(p => p.decision === 'RECOUNT').length, components_short: short.length,\n    stock_difference_value_usd: +parts.reduce((s, p) => s + p.difference_value, 0).toFixed(2), purchase_value_usd: +actions.reduce((s, a) => s + (a.value ?? 0), 0).toFixed(2) },\n  components: parts.map(p => ({ material: p.material, description: p.description, sap_stock: p.book_stock, camera_count: p.counted, difference: p.difference, decision: p.decision, reason: p.reason, result: p.result, sap_document: p.sap_document ?? null, required: p.required, free_stock: p.free_stock, shortage: p.shortage })),\n  replenishment: actions.map(({ scan_id, plant, ...a }) => a),\n  approvals_needed: pending.map(p => ({ approval_id: p.approval_id, what: p.action ? `Buy ${p.quantity} x ${p.description} from ${p.supplier ?? 'supplier to be found'} (${p.value} USD)` : `Correct SAP stock of ${p.description} from ${p.book_stock} to ${p.counted}` })),\n} }];"
+      },
+      "id": "a923d6e6-918e-5069-9b10-a6b6e76ed205",
+      "name": "Build Inventory Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fa7b5f4a-4ebc-503e-b245-bd3bb2c41271",
+              "leftValue": "={{ $('Normalise Scan Request').first().json.ai_enabled }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "8eecee03-13cc-540a-96ce-fb26c2e9802a",
+      "name": "AI Summary On?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalise Scan Request').first().json.cfg.ollama_url }}",
+        "options": {
+          "timeout": 60000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Normalise Scan Request').first().json.cfg.ollama_model, stream: false, options: { temperature: 0.1, num_predict: 160 }, prompt: 'You are a warehouse assistant. Write 3 short sentences in plain English for a factory manager. Use only these facts and do not invent numbers.\\n' + `Planned pumps: ${$json.production.planned}. Can build now: ${$json.production.can_build_now}. Limiting part: ${$json.production.bottleneck ?? 'none'}. Production starts in ${$json.production.starts_in_days} days. All parts expected in ${$json.production.parts_complete_in_days ?? 'unknown'} days.\\n` + `Actions: ${$json.replenishment.map(a => (a.action === 'TRANSFER' ? 'transfer ' + a.quantity + ' ' + a.description + ' from plant ' + a.from_plant : 'buy ' + a.quantity + ' ' + a.description + ' from ' + a.supplier) + ' (' + a.result + ')').join('; ') || 'none'}.\\n` + `Waiting for approval: ${$json.approvals_needed.map(a => a.what).join('; ') || 'nothing'}.` }) }}"
+      },
+      "id": "51ac9a2e-682d-5448-a2d9-e36eeb5e1fc3",
+      "name": "AI: Write Summary (Ollama)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6480,
+        -140
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Build Inventory Report').first().json;\nconst ai = String($input.first().json.response ?? '').trim();\nconst p = r.production;\nconst rule = r.status === 'NORMAL' ? `All parts for ${p.planned} pumps are in stock.`\n  : `${p.can_build_now} of ${p.planned} pumps can be built now.` + (p.bottleneck ? ` Limiting part: ${p.bottleneck}.` : '') + ` ${r.approvals_needed.length} item(s) need approval.`;\nreturn [{ json: { ...r, summary: ai || rule, summary_source: ai ? 'local AI model' : 'rule-based' } }];"
+      },
+      "id": "75df7cf2-0628-55c0-9179-6df87a9bbb97",
+      "name": "Attach Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9810495a-fa40-5f54-bb8e-aac7e4996f5b",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "CRITICAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CRITICAL"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0feee49a-53d1-5d9f-a22e-f4ae4d382063",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "WARNING",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WARNING"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7585ec38-e724-5452-a533-b186e0ba7415",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "NORMAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "NORMAL"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "80c91281-ae3e-559a-bdb0-92d9937fb12e",
+      "name": "Alert Level",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        6900,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Replace with a Teams / Email / WhatsApp node for real alerts.\nreturn [{ json: { ...$input.first().json, alert: { sent: false, simulated: true, to: ['Plant Manager', 'Purchasing', 'Warehouse Supervisor'] } } }];"
+      },
+      "id": "3be5c202-0190-5bb9-9eff-9ef51a4976bb",
+      "name": "Alert: Plant Manager",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7100,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Replace with an Email node for real alerts.\nreturn [{ json: { ...$input.first().json, alert: { sent: false, simulated: true, to: ['Warehouse Supervisor'] } } }];"
+      },
+      "id": "a626a49a-7bde-5615-a1a7-0a9a21acac74",
+      "name": "Alert: Supervisor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7100,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$input.first().json, alert: { sent: false, simulated: true, to: [] } } }];"
+      },
+      "id": "eaa86e64-46d0-5757-92b4-abe4521ddf63",
+      "name": "No Alert Needed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7100,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst store = $getWorkflowStaticData('global');\nstore.audit = [...(store.audit ?? []), { at: new Date().toISOString(), scan_id: r.scan_id, status: r.status, kpi: r.kpi }].slice(-50);\nreturn [{ json: r }];"
+      },
+      "id": "2a1f5d98-890d-56e4-ad34-808665bdc2ba",
+      "name": "Save Audit Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7300,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "84c26de0-0f69-5310-95ac-3d589277eb9c",
+      "name": "Reply: Full Report",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        7500,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "path": "sap-vision-approval",
+        "responseMode": "responseNode",
+        "options": {},
+        "httpMethod": "POST"
+      },
+      "id": "acf7f8e6-b858-551a-affc-76b563623f19",
+      "name": "Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        740
+      ],
+      "webhookId": "2cc91bed-972e-597f-a375-fb9d4b863019"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body ?? {};\nconst store = $getWorkflowStaticData('global');\nconst id = String(b.approval_id ?? '').trim();\nconst decision = String(b.decision ?? '').trim().toLowerCase();\nconst item = Object.hasOwn(store.pending ?? {}, id) ? store.pending[id] : null;\nconst base = { demo_notice: 'SIMULATED DATA - not connected to a live SAP system', approval_id: id, decided_by: String(b.approver ?? 'unknown') };\nlet route = 'INVALID', message = '';\nif (!item) message = 'No pending item with this approval_id.';\nelse if (!['approve', 'reject'].includes(decision)) message = 'decision must be approve or reject.';\nelse if (decision === 'approve' && item.type === 'BUY' && !item.data.supplier) message = 'No supplier on record. Add one in SAP first.';\nelse route = decision === 'reject' ? 'REJECT' : item.type;\nreturn [{ json: { ...base, route, message, data: item?.data ?? null } }];"
+      },
+      "id": "debee0cb-3ee9-5302-bb8d-458cee203b54",
+      "name": "Find Pending Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        740
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f5f20b06-976d-5f3f-8010-deb7a8cfa524",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "STOCK",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "STOCK"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d938b1ee-d65f-509a-8277-e21c491627f4",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "BUY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "BUY"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bd8ec393-5849-51f9-8218-72b5bf93f207",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "REJECT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "REJECT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "770fc2c8-e321-5481-b8e1-bed940946519",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "INVALID",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "INVALID"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c73df02a-aded-5099-bb11-a84ff4aef1f8",
+      "name": "Approval Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        460,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5678/webhook/mock-sap/csrf-token",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "fetch"
+            }
+          ]
+        }
+      },
+      "id": "d3019dc6-dc0c-5fd4-aaf5-1c67aefe1a8d",
+      "name": "SAP: Token for Stock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        600
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5678/webhook/mock-sap/csrf-token",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "fetch"
+            }
+          ]
+        }
+      },
+      "id": "2795ce8f-e1fc-5e40-8d7d-9413dc254c56",
+      "name": "SAP: Token for Purchase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        760
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5678/webhook/mock-sap/API_PHYSICAL_INVENTORY_DOC_SRV/A_PhysInventoryDocHeader",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Reference: $('Find Pending Item').first().json.data.scan_id, Material: $('Find Pending Item').first().json.data.material, Plant: $('Find Pending Item').first().json.data.plant, StorageLocation: 'CP01', CountedQuantity: $('Find Pending Item').first().json.data.counted }) }}"
+      },
+      "id": "b6e8d376-7587-51aa-b373-1471f36f25f0",
+      "name": "SAP: Create Approved Document",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5678/webhook/mock-sap/API_PHYSICAL_INVENTORY_DOC_SRV/PostDifferences",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $('SAP: Token for Stock').first().json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ PhysicalInventoryDocument: $json.d.PhysicalInventoryDocument, DifferenceQuantity: $('Find Pending Item').first().json.data.difference }) }}"
+      },
+      "id": "27800567-bcd2-540e-b47f-a0cf1acb5c4e",
+      "name": "SAP: Post Approved Difference",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5678/webhook/mock-sap/API_PURCHASEREQ_PROCESS_SRV/A_PurchaseRequisitionHeader",
+        "options": {
+          "timeout": 15000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-csrf-token",
+              "value": "={{ $json.headers['x-csrf-token'] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Reference: $('Find Pending Item').first().json.data.scan_id, PurchaseRequisitionType: 'NB', Material: $('Find Pending Item').first().json.data.material, Plant: $('Find Pending Item').first().json.data.plant, RequestedQuantity: String($('Find Pending Item').first().json.data.quantity), Supplier: $('Find Pending Item').first().json.data.supplier }) }}"
+      },
+      "id": "a6cda51b-5129-5498-9f7f-0f4c7e2d41aa",
+      "name": "SAP: Create Approved Requisition",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs only after SAP accepted the posting, or after a rejection.\nconst f = $('Find Pending Item').first().json;\nconst store = $getWorkflowStaticData('global');\ndelete store.pending[f.approval_id];\nconst d = $input.first().json.d;\nconst rejected = f.route === 'REJECT';\nreturn [{ json: { demo_notice: f.demo_notice, approval_id: f.approval_id, decided_by: f.decided_by, status: rejected ? 'REJECTED' : 'APPROVED',\n  material: f.data.material, sap_document: d ? (d.MaterialDocument ?? d.PurchaseRequisition) : null,\n  message: rejected ? 'Rejected. Nothing was written to SAP.' : 'Approved and posted to SAP (simulated).' } }];"
+      },
+      "id": "9139cc32-e00f-5f21-8387-2a9ec65b44f1",
+      "name": "Close Pending Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "25639f9a-05f9-5214-88e5-668fbc999a8c",
+      "name": "Reply: Approval Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1660,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { demo_notice, approval_id, message } = $input.first().json;\nreturn [{ json: { demo_notice, approval_id, status: 'NOT_PROCESSED', message } }];"
+      },
+      "id": "946af2aa-32f4-5e73-bbd0-0129b44e53b5",
+      "name": "Approval Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "07b6ed52-6cc6-54ba-bd03-481f92de71ad",
+      "name": "Reply: Approval Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        920
+      ]
+    }
+  ],
+  "connections": {
+    "Camera / Dify Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalise Scan Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Demo Manually": {
+      "main": [
+        [
+          {
+            "node": "Normalise Scan Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nightly Cycle Count (off)": {
+      "main": [
+        [
+          {
+            "node": "Normalise Scan Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise Scan Request": {
+      "main": [
+        [
+          {
+            "node": "Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Real YOLO Data Sent?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Real YOLO Data Sent?": {
+      "main": [
+        [
+          {
+            "node": "Use Supplied Detections",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "YOLO: Detect Components",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Supplied Detections": {
+      "main": [
+        [
+          {
+            "node": "Image Clear Enough?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Clear Enough?": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates and Count",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask for New Photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates and Count": {
+      "main": [
+        [
+          {
+            "node": "SAP: Get CSRF Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Get CSRF Token": {
+      "main": [
+        [
+          {
+            "node": "SAP: Read Material Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Read Material Stock": {
+      "main": [
+        [
+          {
+            "node": "SAP: Read Bill of Material",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SAP: Read Production Order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SAP Not Reachable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Read Bill of Material": {
+      "main": [
+        [
+          {
+            "node": "Wait for SAP Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for SAP Data": {
+      "main": [
+        [
+          {
+            "node": "Compare Count with SAP Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Count with SAP Stock": {
+      "main": [
+        [
+          {
+            "node": "Difference Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Difference Decision": {
+      "main": [
+        [
+          {
+            "node": "Stock Correct",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SAP: Create Inventory Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Queue: Supervisor Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Recount Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stock Correct": {
+      "main": [
+        [
+          {
+            "node": "Collect Stock Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Stock Results": {
+      "main": [
+        [
+          {
+            "node": "Explode BOM for Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode BOM for Order": {
+      "main": [
+        [
+          {
+            "node": "Component Short?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Component Short?": {
+      "main": [
+        [
+          {
+            "node": "SAP: Check Other Plants",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Component Available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Check Other Plants": {
+      "main": [
+        [
+          {
+            "node": "SAP: Get Supplier Offers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Get Supplier Offers": {
+      "main": [
+        [
+          {
+            "node": "Choose Best Source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Best Source": {
+      "main": [
+        [
+          {
+            "node": "Replenishment Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replenishment Route": {
+      "main": [
+        [
+          {
+            "node": "SAP: Post Stock Transfer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SAP: Create Purchase Requisition",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Queue: Manager Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Post Stock Transfer": {
+      "main": [
+        [
+          {
+            "node": "Transfer Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transfer Done": {
+      "main": [
+        [
+          {
+            "node": "Collect Replenishment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Replenishment": {
+      "main": [
+        [
+          {
+            "node": "Build Inventory Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Inventory Report": {
+      "main": [
+        [
+          {
+            "node": "AI Summary On?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Summary On?": {
+      "main": [
+        [
+          {
+            "node": "AI: Write Summary (Ollama)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attach Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: Write Summary (Ollama)": {
+      "main": [
+        [
+          {
+            "node": "Attach Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Summary": {
+      "main": [
+        [
+          {
+            "node": "Alert Level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Level": {
+      "main": [
+        [
+          {
+            "node": "Alert: Plant Manager",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: Supervisor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Alert Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert: Plant Manager": {
+      "main": [
+        [
+          {
+            "node": "Save Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Audit Log": {
+      "main": [
+        [
+          {
+            "node": "Reply: Full Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Error Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply: Invalid Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YOLO: Detect Components": {
+      "main": [
+        [
+          {
+            "node": "Image Clear Enough?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for New Photo": {
+      "main": [
+        [
+          {
+            "node": "Reply: Rescan Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Read Production Order": {
+      "main": [
+        [
+          {
+            "node": "Wait for SAP Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "SAP Not Reachable": {
+      "main": [
+        [
+          {
+            "node": "Reply: SAP Down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Create Inventory Document": {
+      "main": [
+        [
+          {
+            "node": "SAP: Post Difference 701-702",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Post Difference 701-702": {
+      "main": [
+        [
+          {
+            "node": "Record SAP Posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record SAP Posting": {
+      "main": [
+        [
+          {
+            "node": "Collect Stock Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Queue: Supervisor Approval": {
+      "main": [
+        [
+          {
+            "node": "Collect Stock Results",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Create Recount Task": {
+      "main": [
+        [
+          {
+            "node": "Collect Stock Results",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Component Available": {
+      "main": [
+        [
+          {
+            "node": "Collect Replenishment",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "SAP: Create Purchase Requisition": {
+      "main": [
+        [
+          {
+            "node": "Requisition Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requisition Done": {
+      "main": [
+        [
+          {
+            "node": "Collect Replenishment",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Queue: Manager Approval": {
+      "main": [
+        [
+          {
+            "node": "Collect Replenishment",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Alert: Supervisor": {
+      "main": [
+        [
+          {
+            "node": "Save Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Alert Needed": {
+      "main": [
+        [
+          {
+            "node": "Save Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Find Pending Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Pending Item": {
+      "main": [
+        [
+          {
+            "node": "Approval Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval Decision": {
+      "main": [
+        [
+          {
+            "node": "SAP: Token for Stock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SAP: Token for Purchase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Close Pending Item",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Approval Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Token for Stock": {
+      "main": [
+        [
+          {
+            "node": "SAP: Create Approved Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Create Approved Document": {
+      "main": [
+        [
+          {
+            "node": "SAP: Post Approved Difference",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Post Approved Difference": {
+      "main": [
+        [
+          {
+            "node": "Close Pending Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close Pending Item": {
+      "main": [
+        [
+          {
+            "node": "Reply: Approval Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Token for Purchase": {
+      "main": [
+        [
+          {
+            "node": "SAP: Create Approved Requisition",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SAP: Create Approved Requisition": {
+      "main": [
+        [
+          {
+            "node": "Close Pending Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval Error": {
+      "main": [
+        [
+          {
+            "node": "Reply: Approval Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "staticData": null,
+  "meta": null,
+  "tags": []
+}

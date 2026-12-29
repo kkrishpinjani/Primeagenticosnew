@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "corsheaders",
     "core",
+    "prime_ontology",  # Advanced Ontology engine (github.com/Vanshh0407/Primeontology)
 ]
 
 MIDDLEWARE = [
@@ -188,3 +189,8 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
+
+# --- Advanced Ontology (prime_ontology) -----------------------------------
+# Identity comes from the same JWT the rest of the API uses (see core/ontology_identity.py).
+PRIME_ONTOLOGY_IDENTITY = "core.ontology_identity.host_identity"
+PRIME_ONTOLOGY_EMBEDDINGS = os.environ.get("PRIME_ONTOLOGY_EMBEDDINGS", "hash")  # offline + deterministic

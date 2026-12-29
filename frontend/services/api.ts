@@ -24,7 +24,7 @@ export const api: AxiosInstance = axios.create({
  * exceed five minutes. These paths get their own generous ceiling; everything
  * else keeps the short timeout so genuine outages still surface quickly.
  */
-const LONG_RUNNING = /\/(execute|runs|invoke)\b/;
+const LONG_RUNNING = /\/(execute|runs?|invoke)\b/;
 const LONG_TIMEOUT_MS = 600_000;
 
 /** Bare client for refresh calls — never runs the interceptors below. */
@@ -116,7 +116,12 @@ api.interceptors.response.use(
           }
         }
       } else {
+        // No refresh token to try (stale/partial session): clear it and go to
+        // login instead of leaving the page stuck on loading placeholders.
         useAuthStore.getState().clearSession();
+        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+          window.location.href = '/login?expired=1';
+        }
       }
     }
 

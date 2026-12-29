@@ -27,6 +27,7 @@ import KeyIcon from '@mui/icons-material/Key';
 import PlayCircleIcon from '@mui/icons-material/PlayCircle';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SecurityIcon from '@mui/icons-material/Security';
+import StorefrontIcon from '@mui/icons-material/Storefront';
 
 import PageHeader from '@/components/common/PageHeader';
 import { ErrorState } from '@/components/common/StateViews';
@@ -36,16 +37,18 @@ import N8nDashboard from '@/components/n8n/N8nDashboard';
 import N8nExecutions from '@/components/n8n/N8nExecutions';
 import N8nGovernance from '@/components/n8n/N8nGovernance';
 import N8nStudio from '@/components/n8n/N8nStudio';
+import N8nDemos from '@/components/n8n/N8nDemos';
+import N8nTemplates from '@/components/n8n/N8nTemplates';
 import N8nWorkflowCatalog from '@/components/n8n/N8nWorkflowCatalog';
 import { useN8n } from '@/hooks/useN8n';
 import type { N8nWorkflow } from '@/types/n8n';
 
-type TabKey = 'dashboard' | 'workflows' | 'studio' | 'executions' | 'credentials' | 'governance';
+type TabKey = 'dashboard' | 'demos' | 'workflows' | 'templates' | 'studio' | 'executions' | 'credentials' | 'governance';
 
 const CONSOLE_URL = process.env.NEXT_PUBLIC_N8N_CONSOLE_URL ?? 'http://localhost:5678';
 
 export default function N8nPage() {
-  const [tab, setTab] = React.useState<TabKey>('dashboard');
+  const [tab, setTab] = React.useState<TabKey>('demos');
   const n8n = useN8n();
 
   React.useEffect(() => {
@@ -137,7 +140,9 @@ export default function N8nPage() {
             <Card>
               <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1 }}>
                 <Tab value="dashboard" icon={<DashboardIcon />} iconPosition="start" label="Dashboard" />
+                <Tab value="demos" icon={<PlayCircleIcon />} iconPosition="start" label="Run Workflows" />
                 <Tab value="workflows" icon={<AccountTreeIcon />} iconPosition="start" label="Workflows" />
+                <Tab value="templates" icon={<StorefrontIcon />} iconPosition="start" label="Templates" />
                 <Tab value="studio" icon={<PlayCircleIcon />} iconPosition="start" label="Studio" />
                 <Tab value="executions" icon={<AssessmentIcon />} iconPosition="start" label="Executions" />
                 <Tab value="credentials" icon={<KeyIcon />} iconPosition="start" label="Integrations" />
@@ -163,6 +168,12 @@ export default function N8nPage() {
                     onRun={openWorkflow}
                     onViewLogs={viewLogs}
                   />
+                )}
+
+                {tab === 'demos' && <N8nDemos connected={n8n.connection?.status === 'connected'} />}
+
+                {tab === 'templates' && (
+                  <N8nTemplates connected={n8n.connection?.status === 'connected'} consoleUrl={CONSOLE_URL} onImported={() => void n8n.refresh()} />
                 )}
 
                 {tab === 'studio' && (

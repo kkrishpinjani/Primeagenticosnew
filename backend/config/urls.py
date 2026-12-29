@@ -12,7 +12,7 @@ Two ordering rules matter and are load-bearing:
 """
 
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
 from core.views import administration as admin_v2
 from core.views import agents, approvals, auth, crews, dashboard
@@ -517,6 +517,14 @@ API_ROUTES: list[tuple[str, object]] = [
     ("n8n/credentials", n8n.N8nCredentialListView.as_view()),
     ("n8n/projects", n8n.N8nProjectListView.as_view()),
     ("n8n/users", n8n.N8nUserListView.as_view()),
+    # Sales & Marketing template library. `facets` is a literal and must stay
+    # above the `<str:template_id>` capture.
+    ("n8n/templates/facets", n8n.N8nTemplateFacetsView.as_view()),
+    ("n8n/templates/<str:template_id>/import", n8n.N8nTemplateImportView.as_view()),
+    ("n8n/templates/<str:template_id>", n8n.N8nTemplateDetailView.as_view()),
+    ("n8n/templates", n8n.N8nTemplateListView.as_view()),
+    ("n8n/demo/<str:slug>/run", n8n.N8nDemoRunView.as_view()),
+    ("n8n/demo", n8n.N8nDemoListView.as_view()),
     ("n8n/tags", n8n.N8nTagListView.as_view()),
     ("n8n/webhooks", n8n.N8nWebhookListView.as_view()),
     # `audit` is a literal segment sitting next to the bare `governance`
@@ -583,7 +591,10 @@ API_ROUTES: list[tuple[str, object]] = [
 
 # `django-admin/`, not `admin/`: the API already owns `/api/v1/admin/*`, and
 # keeping the Django admin off that prefix avoids any chance of a collision.
-urlpatterns = [path("django-admin/", admin.site.urls)]
+urlpatterns = [
+    path("django-admin/", admin.site.urls),
+    path("api/v1/ontology/", include("prime_ontology.urls")),
+]
 
 for route, view in API_ROUTES:
     urlpatterns.append(path(f"api/v1/{route}", view))

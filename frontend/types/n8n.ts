@@ -377,3 +377,80 @@ export interface N8nWebhookResponse {
 export interface N8nAuditEventResponse {
   events: N8nAuditEvent[];
 }
+
+/* ===================================================== Template library */
+
+export type N8nTemplateCategory = 'sales' | 'marketing' | 'both';
+
+export interface N8nTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: N8nTemplateCategory;
+  tags: string[];
+  integrations: string[];
+  credentials: string[];
+  trigger: string;
+  nodeCount: number;
+  ai: boolean;
+}
+
+export interface N8nTemplateDetail extends N8nTemplate {
+  nodes: Array<{ name: string; type: string }>;
+  connectionCount: number;
+}
+
+export interface N8nTemplateList {
+  templates: N8nTemplate[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface N8nTemplateFacets {
+  total: number;
+  categories: Record<string, number>;
+  tags: Array<[string, number]>;
+  integrations: Array<[string, number]>;
+  aiPowered: number;
+}
+
+export interface N8nTemplateQuery {
+  q?: string;
+  category?: 'sales' | 'marketing';
+  tag?: string;
+  integration?: string;
+  ai?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface N8nTemplateImportResult {
+  workflow: N8nWorkflow;
+  template: N8nTemplate;
+  credentialsNeeded: string[];
+  active: boolean;
+}
+
+/* ------------------------------------------------------------ One-click demos */
+
+export interface N8nDemoField {
+  key: string;
+  label: string;
+  value: string;
+  multiline?: boolean;
+}
+
+export interface N8nDemo {
+  slug: string;
+  title: string;
+  description: string;
+  kind: 'outreach' | 'qualifier' | 'chat' | 'campaign';
+  fields: N8nDemoField[];
+}
+
+export interface N8nDemoRun {
+  slug: string;
+  result: Record<string, any>;
+  durationMs: number;
+}

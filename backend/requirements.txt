@@ -131,3 +131,16 @@ wrapt==2.3.0
 xxhash==3.8.1
 zope.interface==8.5
 zstandard==0.25.0
+beautifulsoup4==4.15.0
+et_xmlfile==2.0.0
+numpy==2.5.3
+openpyxl==3.1.5
+owlrl==7.6.2
+pillow==12.3.0
+prettytable==3.18.0
+pyarrow==25.0.1
+pyshacl==0.40.1
+python-pptx==1.0.2
+rdflib==7.6.0
+soupsieve==2.10
+XlsxWriter==3.2.9
